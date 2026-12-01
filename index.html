@@ -539,8 +539,8 @@
     // and Sensitivity zooms them: the coarse drum's window is the needle's full scale,
     // ±1/sensitivity uS. The fine drum is DRUM_FINE x more magnified, so its tall ticks
     // land on the coarse drum's short ones. Drums never peg, they just keep rolling.
-    // Ticks are in conductance whatever the Units menu says; each drum's label is the
-    // distance between its tall ticks.
+    // The drums are stacked mirror-image: ticks spread out from the line between them.
+    // Ticks are spaced in conductance whatever the Units menu says.
     const DRUM_FINE = 10;                 // keep it a power of ten so the ticks stay aligned
     const DRUM_MIN_PX = 7;                // closest the short ticks may get
     const DW = 320, DH = 180, DRUM_LANE_H = DH / 2;
@@ -554,44 +554,50 @@
     drumShade.addColorStop(0.72, "rgba(0,0,0,0)");
     drumShade.addColorStop(1, "rgba(0,0,0,0.85)");
 
-    // ppu: px per uS; d: reading - tone arm, uS. -> uS between tall ticks
-    function drumLane(y0, ppu, d) {
+    // Tall ticks carry a number: the change from the tone arm, in the chosen unit. In the
+    // Ω view it is the change in resistance, which is why those numbers aren't evenly spaced.
+    function tickText(v) {                   // v: uS from the tone arm
+      if (v === 0) return "0";
+      if (units === "r") return ref + v > 0 ? showDR(dR(v)) : "";
+      const x = +(units === "n" ? v * 1000 : v).toFixed(6);
+      return signed(x, String(Math.abs(x)));
+    }
+
+    // y0: top of the lane. up: ticks grow upward from the lane's bottom (top drum) or
+    // downward from its top (bottom drum). ppu: px per uS. d: reading - tone arm, uS.
+    function drumLane(y0, up, ppu, d) {
       const minor = Math.pow(10, Math.ceil(Math.log10(DRUM_MIN_PX / ppu)));
       const half = DW / 2 / ppu;
-      const bottom = y0 + DRUM_LANE_H - 1;
+      const edge = up ? y0 + DRUM_LANE_H - 1 : y0;          // where the ticks start
       for (let i = Math.floor((d - half) / minor); i <= Math.ceil((d + half) / minor); i++) {
         const x = DW / 2 + (i * minor - d) * ppu;
         const m = ((i % 10) + 10) % 10;
         const h = Math.round(DRUM_LANE_H * (m === 0 ? 0.75 : m === 5 ? 0.5 : 0.25));
         drumCtx.fillStyle = m === 0 ? "#ccc" : m === 5 ? "#888" : "#484848";
-        drumCtx.fillRect(x - 0.5, bottom - h, 1, h);
+        drumCtx.fillRect(x - 0.5, up ? edge - h : edge, 1, h);
+        if (m === 0) {                                       // number at the end of the tall tick
+          drumCtx.fillStyle = "#bbb";
+          drumCtx.fillText(tickText(i * minor), x, up ? edge - h - 5 : edge + h + 10);
+        }
       }
-      return minor * 10;
     }
-
-    const fmtStep = uS => units === "n" ? +(uS * 1000).toPrecision(3) + " nS" : +uS.toPrecision(3) + " µS";
 
     function paintDrums() {
       if (disp !== "drums") return;
       drumCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
       drumCtx.clearRect(0, 0, DW, DH);
-      let majors = null;
+      drumCtx.font = "9px monospace";
+      drumCtx.textAlign = "center";
       if (smooth !== null && ref !== null) {
         const d = smooth - ref, ppu = DW / 2 * sensitivity;
-        majors = [drumLane(0, ppu, d), drumLane(DRUM_LANE_H, ppu * DRUM_FINE, d)];
+        drumLane(0, true, ppu, d);
+        drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, d);
       }
       drumCtx.fillStyle = drumShade;
       drumCtx.fillRect(0, 0, DW, DH);
-      drumCtx.fillStyle = "#1a1a1a";                       // divider between the drums
+      drumCtx.fillStyle = "#1a1a1a";                         // the line the ticks spread from
       drumCtx.fillRect(0, DRUM_LANE_H - 1, DW, 1);
-      if (majors) {
-        drumCtx.fillStyle = "#666";
-        drumCtx.font = "9px monospace";
-        drumCtx.textAlign = "right";
-        drumCtx.fillText(fmtStep(majors[0]), DW - 5, 11);
-        drumCtx.fillText(fmtStep(majors[1]), DW - 5, DRUM_LANE_H + 11);
-      }
-      drumCtx.fillStyle = "rgba(255,55,35,0.8)";           // the index
+      drumCtx.fillStyle = "rgba(255,55,35,0.8)";             // the index
       drumCtx.fillRect(DW / 2 - 0.5, 0, 1, DH);
     }
 
