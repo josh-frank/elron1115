@@ -175,6 +175,11 @@
       color: #f44;
     }
 
+    .btn.armed {
+      border-color: #cc4;
+      color: #cc4;
+    }
+
     /* ── status + readout ── */
     #st {
       color: #666;
@@ -345,7 +350,9 @@
             <option value="r">Ω (resistance)</option>
           </select>
         </label>
-        <button id="rec" class="btn">● REC</button>
+        <button id="rec" class="btn">● rec</button>
+        <button id="squeeze" class="btn">squeeze</button>
+        <button id="center" class="btn">center</button>
       </div>
 
       <canvas id="poly" width="320" height="80"></canvas>
@@ -383,6 +390,17 @@
     //     needle position = (smoothed reading - ref) * sensitivity,   full scale = ±1
     // so the dial spans ref ± 1/sensitivity uS. Conductance up (resistance falls)
     // swings the needle right/clockwise. When it pegs, turn the tone arm to re-center.
+    // Auto-Squeeze: where the needle rests, and how far a can squeeze should sweep it.
+    // Both are fractions of the dial, 0 = the RISE end (left), 1 = the FALL end (right):
+    // a squeeze takes the needle from START to START + SWEEP. The defaults sweep a third
+    // of the dial, centered. A lower START rests the needle in the rise zone, anticipating
+    // a fall; 0.4 for SWEEP is two fifths of the dial. START + SWEEP can't pass 1.
+    // Auto-Center rests the needle at START too.
+    const AUTO_SQUEEZE_START = 0.333333333;
+    const AUTO_SQUEEZE_SWEEP = 0.333333333;
+    const AUTO_SQUEEZE_WINDOW_S = 6;      // how long Auto-Squeeze listens for your squeeze
+    const AUTO_SQUEEZE_MIN_PCT = 5;       // a rise smaller than this isn't a squeeze
+
     let sensitivity = 2;
     $("sens").oninput = e => { sensitivity = parseFloat(e.target.value); placeNeedle(); render(); };
 
@@ -780,9 +798,9 @@
     }
 
     function recLabel() {
-      if (!recOn) { $("rec").textContent = "● REC"; return; }
+      if (!recOn) { $("rec").textContent = "● rec"; return; }
       const s = Math.max(0, Math.floor(streamT - (recSince || 0)));
-      $("rec").textContent = `● REC ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      $("rec").textContent = `● rec ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     }
 
     function applyRec(s) {
@@ -806,6 +824,78 @@
       }
     }
     $("rec").onclick = toggleRec;
+
+    // ── auto-squeeze and auto-center: plain arithmetic on the page's own samples ──
+    // Nothing here touches the detector or its events, so it keeps working if that is
+    // split off. One idea runs through it: a reading g sits at dial fraction
+    // ((g - tone arm) * sensitivity + 1) / 2, so to put g at fraction f the tone arm
+    // must be g - (2f - 1) / sensitivity.
+    //   Auto-center: rests the reading (median of the last 1.5 s) at AUTO_SQUEEZE_START.
+    //   Auto-squeeze: press it, squeeze the cans and let go within AUTO_SQUEEZE_WINDOW_S.
+    //   The biggest rise in that time (a squeeze is a fall in resistance) is the sweep:
+    //   Sensitivity = 2 * SWEEP / rise, then the pre-squeeze reading goes to START.
+    const medianOf = a => {
+      const b = [...a].sort((x, y) => x - y), m = b.length >> 1;
+      return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2;
+    };
+    const refFor = (g, f) => g - (2 * f - 1) / sensitivity;
+    function squeezeFracs() {                // -> [start, sweep], as far as the dial allows
+      const start = clamp(AUTO_SQUEEZE_START, 0, 1);
+      return [start, Math.min(clamp(AUTO_SQUEEZE_SWEEP, 0, 1), 1 - start)];
+    }
+
+    function autoCenter() {
+      const last = polyData.length ? polyData[polyData.length - 1].t : 0;
+      const g = polyData.filter(p => p.t >= last - 1500).map(p => p.g);
+      if (g.length < 3) { showNote("auto-center needs a live reading with contact", "bad"); return; }
+      const [start] = squeezeFracs();
+      setRef(refFor(medianOf(g), start));
+      showNote(`centered: resting reading set at ${Math.round(start * 100)}% of the dial`);
+    }
+    $("center").onclick = autoCenter;
+
+    let squeezeArmed = false, squeezeT = 0, squeezeTimer = null;
+
+    function squeezeCancel() {
+      squeezeArmed = false;
+      clearTimeout(squeezeTimer);
+      $("squeeze").classList.remove("armed");
+      $("squeeze").textContent = "squeeze";
+    }
+
+    function squeezeToggle() {
+      if (squeezeArmed) { squeezeCancel(); return; }
+      if (polyData.length < 10) { showNote("auto-squeeze needs a live reading with contact", "bad"); return; }
+      squeezeArmed = true;
+      squeezeT = streamT;
+      $("squeeze").classList.add("armed");
+      $("squeeze").textContent = "squeeze cans now…";
+      squeezeTimer = setTimeout(squeezeFinish, AUTO_SQUEEZE_WINDOW_S * 1000);
+    }
+    $("squeeze").onclick = squeezeToggle;
+
+    function squeezeFinish() {
+      squeezeCancel();
+      const pts = polyData.filter(p => p.t >= (squeezeT - 1) * 1000);     // 1 s lead-in
+      const sm = pts.map((_, i) => medianOf(pts.slice(Math.max(0, i - 2), i + 3).map(q => q.g)));
+      let lo = Infinity, rise = null;        // biggest rise: a low, then a later high
+      for (const g of sm) {
+        if (g < lo) lo = g;
+        if (rise ? g - lo > rise.hi - rise.lo : g > lo) rise = { lo, hi: g };
+      }
+      if (sm.length < 10 || !rise || (rise.hi / rise.lo - 1) * 100 < AUTO_SQUEEZE_MIN_PCT) {
+        showNote("no squeeze seen: sit still, squeeze firmly, let go, then try again", "bad");
+        return;
+      }
+      const [start, sweep] = squeezeFracs();
+      if (sweep <= 0) { showNote("auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP", "bad"); return; }
+      const span = rise.hi - rise.lo, sl = $("sens");
+      sensitivity = clamp(2 * sweep / span, parseFloat(sl.min), parseFloat(sl.max));
+      sl.value = sensitivity;
+      setRef(refFor(rise.lo, start));
+      const got = span * sensitivity / 2;    // less than asked if Sensitivity hit its limit
+      showNote(`set up: squeeze +${((rise.hi / rise.lo - 1) * 100).toFixed(0)}% swept ${Math.round(got * 100)}% of the dial`);
+    }
 
     // ── events: toast + polygram mark ──
     // Detector events arrive as "ev" SSE events when a READ closes. On connect the
@@ -848,6 +938,7 @@
     }
 
     function resetState() {
+      squeezeCancel();
       smooth = null;
       live = false;
       lastFrameT = null;
