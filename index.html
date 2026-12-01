@@ -535,10 +535,15 @@
     }
 
     // ── drum meter: two rulers sliding under a fixed index, like a Detecto scale ──
-    // Both drums read (smoothed reading - tone arm) in uS, so the tone arm zeroes them
-    // and Sensitivity zooms them: the coarse drum's window is the needle's full scale,
-    // ±1/sensitivity uS. The fine drum is DRUM_FINE x more magnified, so its tall ticks
-    // land on the coarse drum's short ones. Drums never peg, they just keep rolling.
+    // The drums show the reading itself, in absolute conductance, and turn only when the
+    // reading moves; the tone arm never moves them. Sensitivity zooms them: the coarse
+    // drum's window is ±1/sensitivity uS around the reading. The fine drum is DRUM_FINE x
+    // more magnified, so its tall ticks land on the coarse drum's short ones.
+    // The grey bands are the pegs, where a needle would be pinned: beyond tone arm
+    // ±1/sensitivity uS. They are what the tone arm moves: scroll it and they slide along
+    // the fixed scale (right band = conductance up, a fall in resistance), and Sensitivity
+    // sets how far apart they sit. A blowdown is the index running into the right band.
+    // The fine drum only shows them once the reading is within a tenth of full scale of one.
     // The drums are stacked mirror-image: ticks spread out from the line between them.
     // Ticks are spaced in conductance whatever the Units menu says.
     const DRUM_FINE = 10;                 // keep it a power of ten so the ticks stay aligned
@@ -554,23 +559,29 @@
     drumShade.addColorStop(0.72, "rgba(0,0,0,0)");
     drumShade.addColorStop(1, "rgba(0,0,0,0.85)");
 
-    // Tall ticks carry a number: the change from the tone arm, in the chosen unit. In the
-    // Ω view it is the change in resistance, which is why those numbers aren't evenly spaced.
-    function tickText(v) {                   // v: uS from the tone arm
-      if (v === 0) return "0";
-      if (units === "r") return ref + v > 0 ? showDR(dR(v)) : "";
+    // Tall ticks carry a number: the absolute reading there, in the chosen unit. In the Ω
+    // view that is the resistance at that conductance, so those numbers aren't evenly spaced.
+    function tickText(v) {                   // v: uS
+      if (units === "r") return v > 0 ? fmtR(1e6 / v) : "";
       const x = +(units === "n" ? v * 1000 : v).toFixed(6);
-      return signed(x, String(Math.abs(x)));
+      return (x < 0 ? MINUS : "") + Math.abs(x);
     }
 
     // y0: top of the lane. up: ticks grow upward from the lane's bottom (top drum) or
-    // downward from its top (bottom drum). ppu: px per uS. d: reading - tone arm, uS.
-    function drumLane(y0, up, ppu, d) {
+    // downward from its top (bottom drum). ppu: px per uS. v: the reading, uS, which sits
+    // under the index. lo, hi: the left and right pegs on the scale, uS.
+    function drumLane(y0, up, ppu, v, lo, hi) {
       const minor = Math.pow(10, Math.ceil(Math.log10(DRUM_MIN_PX / ppu)));
       const half = DW / 2 / ppu;
       const edge = up ? y0 + DRUM_LANE_H - 1 : y0;          // where the ticks start
-      for (let i = Math.floor((d - half) / minor); i <= Math.ceil((d + half) / minor); i++) {
-        const x = DW / 2 + (i * minor - d) * ppu;
+      const pl = DW / 2 + (lo - v) * ppu, pr = DW / 2 + (hi - v) * ppu;     // px of each peg
+      drumCtx.fillStyle = "rgba(255,255,255,0.13)";          // the pegged zones
+      if (pl > 0) drumCtx.fillRect(0, y0, Math.min(pl, DW), DRUM_LANE_H - 1);
+      if (pr < DW) drumCtx.fillRect(Math.max(pr, 0), y0, DW - Math.max(pr, 0), DRUM_LANE_H - 1);
+      drumCtx.fillStyle = "rgba(255,255,255,0.35)";          // where the needle would hit the stop
+      for (const x of [pl, pr]) if (x >= 0 && x <= DW) drumCtx.fillRect(x - 0.5, y0, 1, DRUM_LANE_H - 1);
+      for (let i = Math.floor((v - half) / minor); i <= Math.ceil((v + half) / minor); i++) {
+        const x = DW / 2 + (i * minor - v) * ppu;
         const m = ((i % 10) + 10) % 10;
         const h = Math.round(DRUM_LANE_H * (m === 0 ? 0.75 : m === 5 ? 0.5 : 0.25));
         drumCtx.fillStyle = m === 0 ? "#ccc" : m === 5 ? "#888" : "#484848";
@@ -589,9 +600,9 @@
       drumCtx.font = "9px monospace";
       drumCtx.textAlign = "center";
       if (smooth !== null && ref !== null) {
-        const d = smooth - ref, ppu = DW / 2 * sensitivity;
-        drumLane(0, true, ppu, d);
-        drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, d);
+        const ppu = DW / 2 * sensitivity, lo = ref - 1 / sensitivity, hi = ref + 1 / sensitivity;
+        drumLane(0, true, ppu, smooth, lo, hi);
+        drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, smooth, lo, hi);
       }
       drumCtx.fillStyle = drumShade;
       drumCtx.fillRect(0, 0, DW, DH);
