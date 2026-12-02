@@ -37,7 +37,7 @@
     /* ── dial: needle, LED bar or drums, same footprint so switching doesn't jump ── */
     #dial {
       width: 320px;
-      margin: 40px auto 0;
+      margin: 10px auto 0;
     }
 
     #meter {
@@ -237,8 +237,9 @@
     }
 
     #readout {
-      font-size: large;
-      margin-top: 6px;
+      font-size: xx-large;
+      font-weight: bold;
+      margin-top: 20px;
     }
 
     /* ── menus ── */
@@ -260,7 +261,7 @@
     #poly {
       display: block;
       width: 320px;
-      height: 80px;
+      height: 50px;
       margin: 12px auto;
     }
 
@@ -325,6 +326,8 @@
 
     <section>
 
+      <canvas id="poly" width="320" height="50"></canvas>
+
       <div id="dial">
         <div id="meter">
           <svg id="needle-scale" class="scale" width="320" height="180"></svg>
@@ -336,6 +339,12 @@
         </div>
         <canvas id="drums" width="320" height="180" hidden></canvas>
       </div>
+
+      <div id="readout"><span id="us">—</span></div>
+
+    </section>
+
+    <section>
 
       <div class="controls">
         <div class="ta">
@@ -359,12 +368,6 @@
           </div>
         </div>
       </div>
-
-    </section>
-
-    <section>
-
-      <div id="readout"><span id="us">—</span></div>
 
       <div id="src">
         <input id="pi" placeholder="raspberrypi.local:8008" spellcheck="false">
@@ -410,7 +413,6 @@
         </a>
       </div>
 
-      <canvas id="poly" width="320" height="80"></canvas>
 
     </section>
 
@@ -844,7 +846,7 @@
 
     // ── polygram (canvas) ──
     const ctx = $("poly").getContext("2d");
-    const W = 320, H = 80;
+    const W = 320, H = 50;
     const WINDOW_MS = 30000;
     const GAP_MS = 1000;         // break the line across gaps (no-contact frames)
 
