@@ -46,7 +46,16 @@
       position: relative;
     }
 
-    #needle {
+    #tracer {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 320px;
+      height: 180px;
+    }
+
+    #needle,
+    #shadow {
       width: 2px;
       height: 125px;
       background: red;
@@ -55,6 +64,10 @@
       bottom: 20px;
       transform-origin: bottom center;
       transform: rotate(-60deg);
+    }
+
+    #shadow {
+      background: #777;
     }
 
     #drums {
@@ -331,7 +344,20 @@
 
       <div id="dial">
         <div id="meter">
+          <canvas id="tracer" width="320" height="180"></canvas>
+          <svg id="wedge" class="scale" width="320" height="180">
+            <defs>
+              <!-- centered on the needle's pivot: clear there, strongest out by the ticks -->
+              <radialGradient id="wedge-red" gradientUnits="userSpaceOnUse" cx="161" cy="160" r="126">
+                <stop offset="0" stop-color="red" stop-opacity="0" />
+                <stop offset="0.25" stop-color="red" stop-opacity="0.05" />
+                <stop offset="1" stop-color="red" stop-opacity="0.75" />
+              </radialGradient>
+            </defs>
+            <path id="wedge-fill" fill="url(#wedge-red)" />
+          </svg>
           <svg id="needle-scale" class="scale" width="320" height="180"></svg>
+          <div id="shadow" hidden></div>
           <div id="needle"></div>
         </div>
         <div id="ledbox" hidden>
@@ -382,6 +408,9 @@
         <label>display
           <select id="disp">
             <option value="needle">needle</option>
+            <option value="needle-glow">needle glow</option>
+            <option value="needle-fill">needle fill</option>
+            <option value="needle-shadow">needle shadow</option>
             <option value="glow">LED glow</option>
             <option value="fill">LED fill</option>
             <option value="drums">drums</option>
@@ -440,7 +469,7 @@
     function save(k, v) { try { localStorage[k] = v; } catch (e) { } }
 
     let units = load("units", "u", ["u", "n", "r"]);          // µS | nS | resistance
-    let disp = load("disp", "needle", ["needle", "glow", "fill", "drums"]);
+    let disp = load("disp", "needle", ["needle", "needle-glow", "needle-fill", "needle-shadow", "glow", "fill", "drums"]);
     let scale = load("scale", "off", ["off", "abs", "pct"]);  // tick labels: none | absolute | % from center
     $("scale").value = scale;
     $("units").value = units;
@@ -520,6 +549,7 @@
       const pos = (smooth - ref) * sensitivity;
       const final = clamp(pos, -1, 1);
       needle.style.transform = `rotate(${final * NEEDLE_HALF_DEG}deg)`;
+      traceHit(final * NEEDLE_HALF_DEG);
       ledHit(pos);
     }
 
@@ -663,6 +693,78 @@
       });
     }
 
+    // ── needle glow / fill: red behind the needle ──
+    // fill: one wedge from zero (12 o'clock, the tone arm) to the needle.
+    // glow: a continuous tracer over whatever the needle has just swept, fading with age.
+    const TRACE_TAU_S = 0.5;                 // how fast the tracer fades
+    let sweeps = [];                         // { from, to (degrees), t (ms) }, oldest first
+    let traceDeg = null;                     // where the needle was last
+
+    function pruneSweeps(now) {
+      const cutoff = now - TRACE_TAU_S * 4000;
+      while (sweeps.length && sweeps[0].t < cutoff) sweeps.shift();
+    }
+    function traceHit(deg) {
+      const now = performance.now();
+      if (traceDeg !== null && deg !== traceDeg) sweeps.push({ from: traceDeg, to: deg, t: now });
+      traceDeg = deg;
+      pruneSweeps(now);
+    }
+
+    const traceCv = $("tracer"), traceCtx = traceCv.getContext("2d");
+    traceCv.width = 320 * (window.devicePixelRatio || 1);
+    traceCv.height = 180 * (window.devicePixelRatio || 1);
+
+    // Sweeps are painted opaque, oldest first, blended from the page background (#111) to
+    // red: where they overlap, the newest wins, so a jittery needle doesn't pile up.
+    function paintTracer() {
+      traceCtx.setTransform(1, 0, 0, 1, 0, 0);
+      traceCtx.clearRect(0, 0, traceCv.width, traceCv.height);
+      if (disp !== "needle-glow") return;
+      const k = traceCv.width / 320, now = performance.now();
+      traceCtx.setTransform(k, 0, 0, k, 0, 0);
+      pruneSweeps(now);
+      const mix = a => `rgb(${Math.round(17 + 238 * a)},${Math.round(17 * (1 - a))},${Math.round(17 * (1 - a))})`;
+      const rad = deg => (deg - 90) * Math.PI / 180;           // canvas angles start at 3 o'clock
+      for (const w of sweeps) {
+        const b = Math.exp(-(now - w.t) / 1000 / TRACE_TAU_S);
+        const g = traceCtx.createRadialGradient(161, 160, 0, 161, 160, 126);
+        g.addColorStop(0, mix(0));
+        g.addColorStop(0.25, mix(0.05 * b));
+        g.addColorStop(1, mix(0.75 * b));
+        traceCtx.fillStyle = g;
+        traceCtx.beginPath();
+        traceCtx.moveTo(161, 160);                             // 0.15° overlap hides seams
+        traceCtx.arc(161, 160, 126, rad(Math.min(w.from, w.to) - 0.15), rad(Math.max(w.from, w.to) + 0.15));
+        traceCtx.fill();
+      }
+    }
+
+    // shadow: one gray needle that lags the red one and catches up, time constant TRACE_TAU_S.
+    let shadowDeg = null, shadowT = 0;
+    function paintShadow() {
+      const now = performance.now(), dt = (now - shadowT) / 1000;
+      shadowT = now;
+      if (traceDeg === null) shadowDeg = null;
+      else if (shadowDeg === null) shadowDeg = traceDeg;
+      else shadowDeg += (traceDeg - shadowDeg) * (1 - Math.exp(-dt / TRACE_TAU_S));
+      $("shadow").hidden = disp !== "needle-shadow" || shadowDeg === null;
+      if (shadowDeg !== null) $("shadow").style.transform = `rotate(${shadowDeg}deg)`;
+    }
+
+    function paintWedge() {
+      let d = "";
+      if (disp === "needle-fill" && smooth !== null && ref !== null) {
+        const deg = clamp((smooth - ref) * sensitivity, -1, 1) * NEEDLE_HALF_DEG;
+        const at = a => {
+          const r = a * Math.PI / 180;
+          return `${(161 + 126 * Math.sin(r)).toFixed(2)} ${(160 - 126 * Math.cos(r)).toFixed(2)}`;
+        };
+        d = `M161 160L${at(Math.min(0, deg))}A126 126 0 0 1 ${at(Math.max(0, deg))}Z`;
+      }
+      $("wedge-fill").setAttribute("d", d);
+    }
+
     // ── drum meter: two rulers sliding under a fixed index, like a Detecto scale ──
     // The drums show the reading itself, in absolute conductance, and turn only when the
     // reading moves; the tone arm never moves them. Sensitivity zooms them: the coarse
@@ -749,7 +851,7 @@
     }
 
     function applyDisp() {
-      $("meter").hidden = disp !== "needle";
+      $("meter").hidden = !disp.startsWith("needle");
       $("ledbox").hidden = disp !== "glow" && disp !== "fill";
       $("drums").hidden = disp !== "drums";
     }
@@ -845,10 +947,10 @@
 
     let scaleKey = "";
     function renderScales() {
-      $("needle-scale").style.display = $("led-scale").style.display = scale === "off" ? "none" : "";
-      if (scale === "off") return;
-      const { text, caption } = scaleLabels();
-      const key = text.join("|") + caption;
+      const off = scale === "off";                            // needle keeps its ticks, unlabeled
+      $("led-scale").style.display = off ? "none" : "";
+      const { text, caption } = off ? { text: Array(TICKS + 1).fill(""), caption: "" } : scaleLabels();
+      const key = scale + "|" + text.join("|") + caption;
       if (key === scaleKey) return;
       scaleKey = key;
       const line = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
@@ -974,6 +1076,9 @@
       lastPaint = nowMs;
       for (let i = 0; i < NSEG; i++) ledBr[i] *= k;
       paintLeds();
+      paintWedge();
+      paintTracer();
+      paintShadow();
       paintDrums();
       renderPolygram();
     }
@@ -1141,6 +1246,9 @@
       ledBr.fill(0);
       ledHead = null;
       ledPegged = false;
+      sweeps = [];
+      traceDeg = null;
+      shadowDeg = null;
       needle.style.transform = "";   // back to the CSS rest position
       render();
     }
