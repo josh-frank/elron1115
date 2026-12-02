@@ -54,6 +54,7 @@
       left: 50%;
       bottom: 20px;
       transform-origin: bottom center;
+      transform: rotate(-60deg);
     }
 
     #drums {
@@ -400,6 +401,7 @@
             <option value="r">Ω</option>
           </select>
         </label>
+        <label title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> snap</label>
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn">squeeze</button>
         <button id="center" class="btn">center</button>
@@ -427,6 +429,7 @@
   <script>
     const $ = id => document.getElementById(id);
     const needle = $("needle");
+    const NEEDLE_HALF_DEG = 60;   // needle sweep each side of 12 o'clock: 60 = 10 to 2
     const MINUS = "\u2212";
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
@@ -460,10 +463,26 @@
     const AUTO_SQUEEZE_WINDOW_S = 6;      // how long Auto-Squeeze listens for your squeeze
     const AUTO_SQUEEZE_MIN_PCT = 5;       // a rise smaller than this isn't a squeeze
 
+    // ── grid snapping ──
+    // With "snap" on, the tone arm and the uS per dial tick are both whole multiples of
+    // SNAP_GRID (uS), so every tick lands on the grid. 1.0 / 20 = 0.05 uS; 1.0 / 60 is finer.
+    const SNAP_GRID = 1.0 / 20;
+    let snap = load("snap", "off", ["off", "on"]) === "on";
+    $("snap").checked = snap;
+    const toGrid = x => Math.max(1, Math.round(x / SNAP_GRID)) * SNAP_GRID;
+    // tick step = 2 / (sensitivity * TICKS) uS, and TICKS is 6
+    const gridsPerTick = () => Math.max(1, Math.round(1 / (3 * sensitivity * SNAP_GRID)));
+
     let sensitivity = 2;
     function setSens(x) {
       const el = $("sens");
-      sensitivity = clamp(x, parseFloat(el.min), parseFloat(el.max));
+      const min = parseFloat(el.min), max = parseFloat(el.max);
+      if (snap) {                   // one grid unit per tick may need more zoom than the usual max
+        const top = Math.max(max, 1 / (3 * SNAP_GRID));
+        const n = Math.max(1, Math.ceil(1 / (3 * top * SNAP_GRID) - 1e-9),
+          Math.round(1 / (3 * clamp(x, min, top) * SNAP_GRID)));
+        sensitivity = 1 / (3 * n * SNAP_GRID);
+      } else sensitivity = clamp(x, min, max);
       el.value = +sensitivity.toFixed(3);
       placeNeedle();
       render();
@@ -500,7 +519,7 @@
       // convention: resistance falls (conductance rises) = needle goes right/clockwise
       const pos = (smooth - ref) * sensitivity;
       const final = clamp(pos, -1, 1);
-      needle.style.transform = `rotate(${-90 + (final + 1) * 90}deg)`;
+      needle.style.transform = `rotate(${final * NEEDLE_HALF_DEG}deg)`;
       ledHit(pos);
     }
 
@@ -523,12 +542,22 @@
     }
     function setRef(x) {
       ref = clamp(x, REF_MIN, REF_MAX);
+      if (snap) ref = toGrid(ref);
       save("ref", ref);
       placeNeedle();
       render();
     }
-    function stepRef(pct) {                                   // + raises, - lowers (displayed unit)
+    let snapCarry = 0;                                        // part-grids from smooth scrolling
+    // + raises, - lowers (displayed unit). Off snap it moves by pct %; on snap, by `grids`.
+    function stepRef(pct, grids) {
       if (ref === null) return;
+      if (snap) {
+        snapCarry += grids;
+        const n = Math.trunc(snapCarry);
+        snapCarry -= n;
+        if (n) setRef(ref + dir() * n * SNAP_GRID);
+        return;
+      }
       const f = 1 + pct / 100;
       setRef(dir() > 0 ? ref * f : ref / f);
     }
@@ -542,7 +571,8 @@
     $("dial").addEventListener("wheel", e => {
       e.preventDefault();
       const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);     // lines -> pixels (Firefox)
-      stepRef(-Math.sign(dy) * (e.shiftKey ? 5 : 1) * Math.min(Math.abs(dy) / 100, 1));
+      const notch = -Math.sign(dy) * (e.shiftKey ? 5 : 1) * Math.min(Math.abs(dy) / 100, 1);
+      stepRef(notch, notch);                                  // snap: one grid a notch
     }, { passive: false });
 
     function holdRepeat(btn, step) {
@@ -560,9 +590,15 @@
       btn.onclick = e => { if (e.detail === 0) step(); };     // keyboard
     }
     // tone arm: 0.25% / 2% a step; sensitivity: 0.01 / 0.1 a step
+    // with snap on: 1 / 5 grid units a step for both
+    function stepSens(sign, fast) {
+      if (!snap) { setSens(+(sensitivity + sign * (fast ? 0.1 : 0.01)).toFixed(3)); return; }
+      const n = Math.max(1, gridsPerTick() - sign * (fast ? 5 : 1));  // more zoom = smaller ticks
+      setSens(1 / (3 * n * SNAP_GRID));
+    }
     for (const [id, sign, fast] of [["dn2", -1, true], ["dn", -1, false], ["up", 1, false], ["up2", 1, true]]) {
-      holdRepeat($("ta-" + id), () => stepRef(sign * (fast ? 2 : 0.25)));
-      holdRepeat($("sens-" + id), () => setSens(+(sensitivity + sign * (fast ? 0.1 : 0.01)).toFixed(3)));
+      holdRepeat($("ta-" + id), () => stepRef(sign * (fast ? 2 : 0.25), sign * (fast ? 5 : 1)));
+      holdRepeat($("sens-" + id), () => stepSens(sign, fast));
     }
 
     // ── LED bar (same idea as the curses meter) ──
@@ -799,7 +835,11 @@
         return { text: g.map(v => v > 0 ? (1e6 / v / d).toFixed(dec) : "∞"), caption: pre + "Ω" };
       }
       const k = units === "n" ? 1000 : 1;
-      const dec = decimalsFor(k / (sensitivity * TICKS / 2));
+      let dec = decimalsFor(k / (sensitivity * TICKS / 2));
+      if (snap) {
+        const exact = d => g.every(v => Math.abs(v * k - +(v * k).toFixed(d)) < 1e-6);
+        dec = [0, 1, 2, 3].find(exact) ?? 3;
+      }
       return { text: g.map(v => (v * k).toFixed(dec).replace("-", MINUS)), caption };
     }
 
@@ -816,11 +856,11 @@
       let n = "", l = "";
       text.forEach((t, i) => {
         const f = 2 * i / TICKS - 1;                          // -1 .. 1
-        const rad = f * Math.PI / 2, sin = Math.sin(rad), cos = Math.cos(rad);
+        const rad = f * NEEDLE_HALF_DEG * Math.PI / 180, sin = Math.sin(rad), cos = Math.cos(rad);
         const at = r => [161 + r * sin, 160 - r * cos];       // around the needle's pivot
         n += line(...at(128), ...at(136));
         const [x, y] = at(147);
-        n += i === 0 || i === TICKS ? label(x, 173, t) : label(x, y + 3, t);
+        n += label(x, y + 3, t);
         // LED segment centers run from 2.93 to 317.07 px
         const lx = 160 + f * 157.07;
         l += line(lx, 112, lx, 120);
@@ -842,6 +882,23 @@
         $("sens-v").textContent = "±" + fmtC(half);
       }
       renderScales();
+    }
+
+    $("snap").onchange = e => {
+      snap = e.target.checked;
+      save("snap", snap ? "on" : "off");
+      snapCarry = 0;
+      if (snap) {
+        setSens(sensitivity);
+        if (ref !== null) setRef(ref);
+      }
+      scaleKey = "";
+      render();
+    };
+    if (snap) {                                               // snap what was restored on load
+      sensitivity = 1 / (3 * gridsPerTick() * SNAP_GRID);
+      $("sens").value = +sensitivity.toFixed(3);
+      if (ref !== null) ref = toGrid(ref);
     }
 
     // ── polygram (canvas) ──
@@ -1084,7 +1141,7 @@
       ledBr.fill(0);
       ledHead = null;
       ledPegged = false;
-      needle.style.transform = "";
+      needle.style.transform = "";   // back to the CSS rest position
       render();
     }
 
