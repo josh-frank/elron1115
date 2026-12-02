@@ -8,6 +8,46 @@
   <style>
     :root {
       color-scheme: dark;
+      --c111: #111;
+      --cddd: #ddd;
+      --c777: #777;
+      --c000: #000;
+      --c222: #222;
+      --cbbb: #bbb;
+      --c888: #888;
+      --c1a1a1a: #1a1a1a;
+      --c555: #555;
+      --caaa: #aaa;
+      --cf44: #f44;
+      --ccc4: #cc4;
+      --c666: #666;
+      --c4c4: #4c4;
+      --cc44: #c44;
+      --c8c8: #8c8;
+      --c333: #333;
+      --c444: #444;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --c111: #f4f4f4;
+      --cddd: #222;
+      --c777: #999;
+      --c000: #fff;
+      --c222: #ddd;
+      --cbbb: #333;
+      --c888: #666;
+      --c1a1a1a: #fff;
+      --c555: #aaa;
+      --caaa: #555;
+      --cf44: #d11;
+      --ccc4: #806600;
+      --c666: #777;
+      --c4c4: #17751a;
+      --cc44: #b22222;
+      --c8c8: #2e6b2e;
+      --c333: #ccc;
+      --c444: #999;
     }
 
     [hidden] {
@@ -15,8 +55,8 @@
     }
 
     body {
-      background: #111;
-      color: #ddd;
+      background: var(--c111);
+      color: var(--cddd);
       font-family: monospace;
       text-align: center;
     }
@@ -67,14 +107,14 @@
     }
 
     #shadow {
-      background: #777;
+      background: var(--c777);
     }
 
     #drums {
       display: block;
       width: 320px;
       height: 180px;
-      background: #000;
+      background: var(--c000);
       border-radius: 6px;
     }
 
@@ -94,7 +134,7 @@
     }
 
     .led {
-      background: #222;
+      background: var(--c222);
       border-radius: 1px;
     }
 
@@ -106,11 +146,11 @@
       overflow: visible;
       pointer-events: none;
       font-size: 9px;
-      fill: #bbb;
+      fill: var(--cbbb);
     }
 
     .scale line {
-      stroke: #888;
+      stroke: var(--c888);
     }
 
     .controls {
@@ -137,10 +177,10 @@
 
     .ta-row input {
       width: 8rem;
-      background: #1a1a1a;
-      border: 1px solid #555;
+      background: var(--c1a1a1a);
+      border: 1px solid var(--c555);
       border-radius: 4px;
-      color: #ddd;
+      color: var(--cddd);
       font-family: monospace;
       font-size: 1em;
       text-align: center;
@@ -163,7 +203,7 @@
     }
 
     label .val {
-      color: #aaa;
+      color: var(--caaa);
     }
 
     /* ── source: where the stream comes from ── */
@@ -176,10 +216,10 @@
 
     #pi,
     select {
-      background: #1a1a1a;
-      border: 1px solid #555;
+      background: var(--c1a1a1a);
+      border: 1px solid var(--c555);
       border-radius: 4px;
-      color: #ddd;
+      color: var(--cddd);
       font-family: monospace;
       font-size: 1em;
       padding: 4px 8px;
@@ -193,14 +233,14 @@
     #pi:focus,
     select:focus {
       outline: none;
-      border-color: #aaa;
+      border-color: var(--caaa);
     }
 
     .btn {
       background: none;
-      border: 1px solid #555;
+      border: 1px solid var(--c555);
       border-radius: 4px;
-      color: #888;
+      color: var(--c888);
       font-family: monospace;
       font-size: 1em;
       cursor: pointer;
@@ -209,45 +249,45 @@
     }
 
     .btn:hover {
-      border-color: #aaa;
-      color: #ddd;
+      border-color: var(--caaa);
+      color: var(--cddd);
     }
 
     .btn.rec-on {
-      border-color: #f44;
-      color: #f44;
+      border-color: var(--cf44);
+      color: var(--cf44);
     }
 
     .btn.armed {
-      border-color: #cc4;
-      color: #cc4;
+      border-color: var(--ccc4);
+      color: var(--ccc4);
     }
 
     /* ── status + readout ── */
     #st {
-      color: #666;
+      color: var(--c666);
       min-height: 1.5em;
     }
 
     #st.live {
-      color: #4c4;
+      color: var(--c4c4);
     }
 
     #st.warn {
-      color: #cc4;
+      color: var(--ccc4);
     }
 
     #st.bad {
-      color: #c44;
+      color: var(--cc44);
     }
 
     #note {
-      color: #8c8;
+      color: var(--c8c8);
       min-height: 1.5em;
     }
 
     #note.bad {
-      color: #c44;
+      color: var(--cc44);
     }
 
     #readout {
@@ -285,8 +325,8 @@
       bottom: 32px;
       left: 50%;
       transform: translateX(-50%) translateY(80px);
-      background: #1a1a1a;
-      border: 1px solid #333;
+      background: var(--c1a1a1a);
+      border: 1px solid var(--c333);
       border-radius: 6px;
       padding: 10px 16px;
       display: flex;
@@ -306,20 +346,20 @@
     }
 
     #toast-label {
-      color: #ddd;
+      color: var(--cddd);
     }
 
     #toast-meta {
-      color: #888;
+      color: var(--c888);
       font-size: 0.85em;
     }
 
     #toast.rebound #toast-label {
-      color: #888;
+      color: var(--c888);
     }
 
     #toast-dismiss {
-      color: #444;
+      color: var(--c444);
       background: none;
       border: none;
       font-family: monospace;
@@ -329,7 +369,7 @@
     }
 
     #toast-dismiss:hover {
-      color: #888;
+      color: var(--c888);
     }
   </style>
 </head>
@@ -431,6 +471,7 @@
           </select>
         </label>
         <label title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> snap</label>
+        <button id="theme" class="btn"></button>
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn">squeeze</button>
         <button id="center" class="btn">center</button>
@@ -474,6 +515,37 @@
     $("scale").value = scale;
     $("units").value = units;
     $("disp").value = disp;
+
+    // ── theme: your last click wins; until then, light from 7:00 to 19:00 local time ──
+    const DAY_START_H = 7, DAY_END_H = 19;
+    const hour = new Date().getHours();
+    let theme = load("theme", hour >= DAY_START_H && hour < DAY_END_H ? "light" : "dark", ["light", "dark"]);
+    // colors for what is painted from script (the stylesheet handles the rest)
+    const PALETTES = {
+      dark: {
+        bg: 17, ledOff: [34, 34, 34], ledHead: "rgb(255,255,255)",
+        mark: "#aaa", markRebound: "#555", peg: "rgba(255,255,255,0.13)", pegEdge: "rgba(255,255,255,0.35)",
+        tickTall: "#ccc", tickMid: "#888", tickShort: "#484848", text: "#bbb", shade: "0,0,0", line: "#1a1a1a",
+      },
+      light: {
+        bg: 244, ledOff: [221, 221, 221], ledHead: "rgb(20,20,20)",
+        mark: "#555", markRebound: "#bbb", peg: "rgba(0,0,0,0.10)", pegEdge: "rgba(0,0,0,0.35)",
+        tickTall: "#222", tickMid: "#666", tickShort: "#aaa", text: "#333", shade: "255,255,255", line: "#ccc",
+      },
+    };
+    let pal = PALETTES[theme];
+    function applyTheme() {
+      pal = PALETTES[theme];
+      document.documentElement.dataset.theme = theme;
+      $("theme").textContent = theme === "light" ? "☼" : "☾";
+      $("theme").title = theme === "light" ? "switch to dark" : "switch to light";
+    }
+    applyTheme();
+    $("theme").onclick = () => {
+      theme = theme === "light" ? "dark" : "light";
+      save("theme", theme);
+      applyTheme();
+    };
 
     // ── controls ──
     // A manual tone arm, like the real thing. `ref` is the conductance (uS) at which
@@ -671,10 +743,11 @@
     }
 
     function ledColor(i, level) {
-      if (i === ledHead) return ledPegged ? "rgb(255,60,50)" : "rgb(255,255,255)";
-      if (level === 0) return "#222";
+      if (i === ledHead) return ledPegged ? "rgb(255,60,50)" : pal.ledHead;
+      if (level === 0) return `rgb(${pal.ledOff})`;
       const k = [0.28, 0.55, 1][level - 1];
-      const [r, g, b] = gradient(Math.abs(i - C) / C).map(c => Math.round(c * k));
+      const [r, g, b] = gradient(Math.abs(i - C) / C).map((c, j) =>
+        Math.round(theme === "light" ? pal.ledOff[j] + (c - pal.ledOff[j]) * k : c * k));
       return `rgb(${r},${g},${b})`;
     }
 
@@ -715,7 +788,7 @@
     traceCv.width = 320 * (window.devicePixelRatio || 1);
     traceCv.height = 180 * (window.devicePixelRatio || 1);
 
-    // Sweeps are painted opaque, oldest first, blended from the page background (#111) to
+    // Sweeps are painted opaque, oldest first, blended from the page background (pal.bg) to
     // red: where they overlap, the newest wins, so a jittery needle doesn't pile up.
     function paintTracer() {
       traceCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -724,7 +797,7 @@
       const k = traceCv.width / 320, now = performance.now();
       traceCtx.setTransform(k, 0, 0, k, 0, 0);
       pruneSweeps(now);
-      const mix = a => `rgb(${Math.round(17 + 238 * a)},${Math.round(17 * (1 - a))},${Math.round(17 * (1 - a))})`;
+      const mix = a => `rgb(${Math.round(pal.bg + (255 - pal.bg) * a)},${Math.round(pal.bg * (1 - a))},${Math.round(pal.bg * (1 - a))})`;
       const rad = deg => (deg - 90) * Math.PI / 180;           // canvas angles start at 3 o'clock
       for (const w of sweeps) {
         const b = Math.exp(-(now - w.t) / 1000 / TRACE_TAU_S);
@@ -784,11 +857,11 @@
     const drumCv = $("drums"), drumCtx = drumCv.getContext("2d");
     drumCv.width = DW * DPR;
     drumCv.height = DH * DPR;
-    const drumShade = drumCtx.createLinearGradient(0, 0, DW, 0);   // rolls off at the edges
-    drumShade.addColorStop(0, "rgba(0,0,0,0.85)");
-    drumShade.addColorStop(0.28, "rgba(0,0,0,0)");
-    drumShade.addColorStop(0.72, "rgba(0,0,0,0)");
-    drumShade.addColorStop(1, "rgba(0,0,0,0.85)");
+    function drumShade() {                   // rolls off at the edges
+      const g = drumCtx.createLinearGradient(0, 0, DW, 0);
+      for (const [x, a] of [[0, 0.85], [0.28, 0], [0.72, 0], [1, 0.85]]) g.addColorStop(x, `rgba(${pal.shade},${a})`);
+      return g;
+    }
 
     // Tall ticks carry a number: the absolute reading there in the chosen unit, or its %
     // change from the tone arm. In the Ω view both are in resistance, so those numbers
@@ -813,19 +886,19 @@
       const half = DW / 2 / ppu;
       const edge = up ? y0 + DRUM_LANE_H - 1 : y0;          // where the ticks start
       const pl = DW / 2 + (lo - v) * ppu, pr = DW / 2 + (hi - v) * ppu;     // px of each peg
-      drumCtx.fillStyle = "rgba(255,255,255,0.13)";          // the pegged zones
+      drumCtx.fillStyle = pal.peg;          // the pegged zones
       if (pl > 0) drumCtx.fillRect(0, y0, Math.min(pl, DW), DRUM_LANE_H - 1);
       if (pr < DW) drumCtx.fillRect(Math.max(pr, 0), y0, DW - Math.max(pr, 0), DRUM_LANE_H - 1);
-      drumCtx.fillStyle = "rgba(255,255,255,0.35)";          // where the needle would hit the stop
+      drumCtx.fillStyle = pal.pegEdge;          // where the needle would hit the stop
       for (const x of [pl, pr]) if (x >= 0 && x <= DW) drumCtx.fillRect(x - 0.5, y0, 1, DRUM_LANE_H - 1);
       for (let i = Math.floor((v - half) / minor); i <= Math.ceil((v + half) / minor); i++) {
         const x = DW / 2 + (i * minor - v) * ppu;
         const m = ((i % 10) + 10) % 10;
         const h = Math.round(DRUM_LANE_H * (m === 0 ? 0.75 : m === 5 ? 0.5 : 0.25));
-        drumCtx.fillStyle = m === 0 ? "#ccc" : m === 5 ? "#888" : "#484848";
+        drumCtx.fillStyle = m === 0 ? pal.tickTall : m === 5 ? pal.tickMid : pal.tickShort;
         drumCtx.fillRect(x - 0.5, up ? edge - h : edge, 1, h);
         if (m === 0) {                                       // number at the end of the tall tick
-          drumCtx.fillStyle = "#bbb";
+          drumCtx.fillStyle = pal.text;
           drumCtx.fillText(tickText(i * minor, minor * 10), x, up ? edge - h - 5 : edge + h + 10);
         }
       }
@@ -842,9 +915,9 @@
         drumLane(0, true, ppu, smooth, lo, hi);
         drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, smooth, lo, hi);
       }
-      drumCtx.fillStyle = drumShade;
+      drumCtx.fillStyle = drumShade();
       drumCtx.fillRect(0, 0, DW, DH);
-      drumCtx.fillStyle = "#1a1a1a";                         // the line the ticks spread from
+      drumCtx.fillStyle = pal.line;                         // the line the ticks spread from
       drumCtx.fillRect(0, DRUM_LANE_H - 1, DW, 1);
       drumCtx.fillStyle = "rgba(255,55,35,0.8)";             // the index
       drumCtx.fillRect(DW / 2 - 0.5, 0, 1, DH);
@@ -1046,7 +1119,7 @@
         for (const m of marks) {
           const x = Math.round(toX(m.t)) + 0.5;
           if (x < 0 || x > W) continue;
-          ctx.strokeStyle = m.rebound ? "#555" : "#aaa";
+          ctx.strokeStyle = m.rebound ? pal.markRebound : pal.mark;
           ctx.beginPath();
           ctx.moveTo(x, 0);
           ctx.lineTo(x, H);
