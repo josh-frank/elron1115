@@ -64,9 +64,15 @@
       border-radius: 6px;
     }
 
+    #ledbox {
+      height: 180px;
+      position: relative;
+    }
+
     #leds {
       height: 56px;
-      margin: 62px 0;
+      position: relative;
+      top: 52px;
       display: grid;
       grid-auto-flow: column;
       grid-auto-columns: 1fr;
@@ -78,13 +84,19 @@
       border-radius: 1px;
     }
 
-    /* ± % at each end of the needle / LED bar */
-    .ends {
-      width: 320px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      color: #888;
+    /* labeled ticks on the needle and LED dials */
+    .scale {
+      position: absolute;
+      left: 0;
+      top: 0;
+      overflow: visible;
+      pointer-events: none;
+      font-size: 9px;
+      fill: #bbb;
+    }
+
+    .scale line {
+      stroke: #888;
     }
 
     .controls {
@@ -208,6 +220,7 @@
     }
 
     #readout {
+      font-size: xx-large;
       margin-top: 6px;
     }
 
@@ -297,12 +310,15 @@
 
       <div id="dial">
         <div id="meter">
+          <svg id="needle-scale" class="scale" width="320" height="180"></svg>
           <div id="needle"></div>
         </div>
-        <div id="leds" hidden></div>
+        <div id="ledbox" hidden>
+          <div id="leds"></div>
+          <svg id="led-scale" class="scale" width="320" height="180"></svg>
+        </div>
         <canvas id="drums" width="320" height="180" hidden></canvas>
       </div>
-      <div class="ends"><span id="pct-l">—</span><span id="pct-r">—</span></div>
 
       <div class="controls">
         <div class="ta">
@@ -324,6 +340,8 @@
 
     <section>
 
+      <div id="readout"><span id="us">—</span></div>
+
       <div id="src">
         <input id="pi" placeholder="raspberrypi.local:8008" spellcheck="false">
         <button id="go" class="btn">connect</button>
@@ -331,8 +349,6 @@
 
       <div id="st">connecting</div>
       <div id="note"></div>
-
-      <div id="readout">reading: <span id="us">—</span></div>
 
       <div id="menus">
         <label>Display
@@ -343,24 +359,31 @@
             <option value="drums">Drums</option>
           </select>
         </label>
+        <label>Scale
+          <select id="scale">
+            <option value="off">Off</option>
+            <option value="abs">S / Ω</option>
+            <option value="pct">% delta</option>
+          </select>
+        </label>
         <label>Units
           <select id="units">
             <option value="u">µS</option>
             <option value="n">nS</option>
-            <option value="r">Ω (resistance)</option>
+            <option value="r">Ω</option>
           </select>
         </label>
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn">squeeze</button>
         <button id="center" class="btn">center</button>
         <!-- github logo link -->
-         <a href="https://github.com/josh-frank/elron1115" target="_blank">
-          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img"
-            class="iconify iconify--logos" width="20" height="20" viewBox="0 0 24 24" fill="#888">
+        <a href="https://github.com/josh-frank/elron1115" target="_blank">
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true"
+            role="img" class="iconify iconify--logos" width="20" height="20" viewBox="0 0 24 24" fill="#888">
             <path
               d="M12 1C5.923 1 1 5.923 1 12c0 4.867 3.149 8.979 7.521 10.436.55.096.756-.233.756-.522 0-.262-.013-1.128-.013-2.049-2.764.509-3.479-.674-3.699-1.292-.124-.317-.66-1.293-1.127-1.554-.385-.207-.936-.715-.014-.729.866-.014 1.485.797 1.691 1.128.99 1.663 2.571 1.196 3.204.907.096-.715.385-1.196.701-1.471-2.448-.275-5.005-1.224-5.005-5.432 0-1.196.426-2.186 1.128-2.956-.111-.275-.496-1.402.11-2.915 0 0 .921-.288 3.024 1.128a10.193 10.193 0 0 1 2.75-.371c.936 0 1.871.123 2.75.371 2.104-1.43 3.025-1.128 3.025-1.128.605 1.513.221 2.64.111 2.915.701.77 1.127 1.747 1.127 2.956 0 4.222-2.571 5.157-5.019 5.432.399.344.743 1.004.743 2.035 0 1.471-.014 2.654-.014 3.025 0 .289.206.632.756.522C19.851 20.979 23 16.854 23 12c0-6.077-4.922-11-11-11Z" />
           </svg>
-         </a>
+        </a>
       </div>
 
       <canvas id="poly" width="320" height="80"></canvas>
@@ -389,6 +412,8 @@
 
     let units = load("units", "u", ["u", "n", "r"]);          // µS | nS | resistance
     let disp = load("disp", "needle", ["needle", "glow", "fill", "drums"]);
+    let scale = load("scale", "off", ["off", "abs", "pct"]);  // tick labels: none | absolute | % from center
+    $("scale").value = scale;
     $("units").value = units;
     $("disp").value = disp;
 
@@ -404,7 +429,7 @@
     // of the dial, centered. A lower START rests the needle in the rise zone, anticipating
     // a fall; 0.4 for SWEEP is two fifths of the dial. START + SWEEP can't pass 1.
     // Auto-Center rests the needle at START too.
-    const AUTO_SQUEEZE_START = 0.333333333;
+    const AUTO_SQUEEZE_START = 0.5;
     const AUTO_SQUEEZE_SWEEP = 0.333333333;
     const AUTO_SQUEEZE_WINDOW_S = 6;      // how long Auto-Squeeze listens for your squeeze
     const AUTO_SQUEEZE_MIN_PCT = 5;       // a rise smaller than this isn't a squeeze
@@ -585,9 +610,16 @@
     drumShade.addColorStop(0.72, "rgba(0,0,0,0)");
     drumShade.addColorStop(1, "rgba(0,0,0,0.85)");
 
-    // Tall ticks carry a number: the absolute reading there, in the chosen unit. In the Ω
-    // view that is the resistance at that conductance, so those numbers aren't evenly spaced.
-    function tickText(v) {                   // v: uS
+    // Tall ticks carry a number: the absolute reading there in the chosen unit, or its %
+    // change from the tone arm. In the Ω view both are in resistance, so those numbers
+    // aren't evenly spaced.
+    function tickText(v, step) {             // v: uS; step: uS between numbered ticks
+      if (scale === "off") return "";
+      if (scale === "pct") {
+        if (ref === null || (units === "r" && v <= 0)) return "";
+        const p = (units === "r" ? ref / v - 1 : v / ref - 1) * 100;
+        return fmtPct(p, step / ref * 100);
+      }
       if (units === "r") return v > 0 ? fmtR(1e6 / v) : "";
       const x = +(units === "n" ? v * 1000 : v).toFixed(6);
       return (x < 0 ? MINUS : "") + Math.abs(x);
@@ -614,7 +646,7 @@
         drumCtx.fillRect(x - 0.5, up ? edge - h : edge, 1, h);
         if (m === 0) {                                       // number at the end of the tall tick
           drumCtx.fillStyle = "#bbb";
-          drumCtx.fillText(tickText(i * minor), x, up ? edge - h - 5 : edge + h + 10);
+          drumCtx.fillText(tickText(i * minor, minor * 10), x, up ? edge - h - 5 : edge + h + 10);
         }
       }
     }
@@ -640,17 +672,16 @@
 
     function applyDisp() {
       $("meter").hidden = disp !== "needle";
-      $("leds").hidden = disp !== "glow" && disp !== "fill";
+      $("ledbox").hidden = disp !== "glow" && disp !== "fill";
       $("drums").hidden = disp !== "drums";
-      // the ± % labels describe the needle/LED end stops; drums have none
-      $("pct-l").style.visibility = $("pct-r").style.visibility = disp === "drums" ? "hidden" : "";
     }
     $("disp").onchange = e => { disp = e.target.value; save("disp", disp); applyDisp(); };
+    $("scale").onchange = e => { scale = e.target.value; save("scale", scale); render(); };
     applyDisp();
 
     // ── units (display only: needle, tone arm and plot all work in uS) ──
     // "r" shows resistance = 1/conductance. 1 nS = 1 GΩ, 1 µS = 1 MΩ. Resistance
-    // falls as conductance rises, so it is not symmetric: dial ends are shown
+    // falls as conductance rises, so it is not symmetric: Sensitivity is shown
     // as two separate changes (right end / left end) rather than a single ±.
     $("units").onchange = e => { units = e.target.value; save("units", units); syncSlider(); render(); };
 
@@ -700,6 +731,63 @@
       return dev / ref * 100;                                  // conductance % change
     }
 
+    // ── needle / LED scale: seven ticks, six equal steps across the dial ──
+    const TICKS = 6;
+    const decimalsFor = step => clamp(Math.ceil(-Math.log10(Math.abs(step) || 1)) + 1, 0, 4);
+    function fmtPct(p, step) {
+      const t = Math.abs(p).toFixed(decimalsFor(step));
+      return (+t === 0 ? "" : p < 0 ? MINUS : "+") + +t + "%";
+    }
+
+    function scaleLabels() {                 // -> { text: one per tick, caption }
+      const pos = Array.from({ length: TICKS + 1 }, (_, i) => 2 * i / TICKS - 1);
+      const caption = scale === "pct" ? (units === "r" ? "% Δ resistance" : "% Δ conductance")
+        : units === "r" ? "Ω" : units === "n" ? "nS" : "µS";
+      if (ref === null) return { text: pos.map(() => "—"), caption };
+      const g = pos.map(p => ref + p / sensitivity);          // uS at each tick
+      if (scale === "pct") {
+        const p = pos.map((_, i) => endPct(pos[i]));
+        const step = 100 / (ref * sensitivity * TICKS / 2);
+        return { text: p.map(x => isFinite(x) ? fmtPct(x, step) : "∞"), caption };
+      }
+      if (units === "r") {                   // one shared prefix, shown in the caption
+        const mid = 1e6 / ref;
+        const [d, pre] = mid >= 1e9 ? [1e9, "G"] : mid >= 1e6 ? [1e6, "M"] : mid >= 1e3 ? [1e3, "k"] : [1, ""];
+        const dec = decimalsFor(mid / d / (ref * sensitivity * TICKS / 2));
+        return { text: g.map(v => v > 0 ? (1e6 / v / d).toFixed(dec) : "∞"), caption: pre + "Ω" };
+      }
+      const k = units === "n" ? 1000 : 1;
+      const dec = decimalsFor(k / (sensitivity * TICKS / 2));
+      return { text: g.map(v => (v * k).toFixed(dec).replace("-", MINUS)), caption };
+    }
+
+    let scaleKey = "";
+    function renderScales() {
+      $("needle-scale").style.display = $("led-scale").style.display = scale === "off" ? "none" : "";
+      if (scale === "off") return;
+      const { text, caption } = scaleLabels();
+      const key = text.join("|") + caption;
+      if (key === scaleKey) return;
+      scaleKey = key;
+      const line = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+      const label = (x, y, t, a = "middle") => `<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+      let n = "", l = "";
+      text.forEach((t, i) => {
+        const f = 2 * i / TICKS - 1;                          // -1 .. 1
+        const rad = f * Math.PI / 2, sin = Math.sin(rad), cos = Math.cos(rad);
+        const at = r => [161 + r * sin, 160 - r * cos];       // around the needle's pivot
+        n += line(...at(128), ...at(136));
+        const [x, y] = at(147);
+        n += i === 0 || i === TICKS ? label(x, 173, t) : label(x, y + 3, t);
+        // LED segment centers run from 2.93 to 317.07 px
+        const lx = 160 + f * 157.07;
+        l += line(lx, 112, lx, 120);
+        l += label(i === 0 ? 0 : i === TICKS ? 320 : lx, 133, t, i === 0 ? "start" : i === TICKS ? "end" : "middle");
+      });
+      $("needle-scale").innerHTML = n + label(161, 177, caption);
+      $("led-scale").innerHTML = l + label(160, 152, caption);
+    }
+
     function render() {
       $("us").textContent = showVal(lastG);
       $("ta-v").textContent = showVal(ref);                    // the tone arm, in the chosen unit
@@ -711,8 +799,7 @@
       } else {
         $("sens-v").textContent = "±" + fmtC(half);
       }
-      $("pct-l").textContent = pctStr(endPct(-1));
-      $("pct-r").textContent = pctStr(endPct(1));
+      renderScales();
     }
 
     // ── polygram (canvas) ──
