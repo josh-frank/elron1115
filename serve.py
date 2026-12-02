@@ -1,34 +1,35 @@
 #!/usr/bin/env python3
 """elron1115-server.py: cli.py, but it /streams instead of printing. Data + recording; the UI is stream.html.
 
-    python3 stream.py                  # serves on :8000, sessions go to ./sessions
-    curl -N http://raspberrypi.local:8000/stream
+python3 stream.py                  # serves on :8000, sessions go to ./sessions
+curl -N http://raspberrypi.local:8000/stream
 
+GET  /              the GUI (index.html next to this script), same origin as /stream
 GET  /stream        Server-Sent Events. Default events are samples:
-                        {"t": secs since start, "v": volts, "g": uS or null}
-                    (g is null when out of range / no contact). New clients get the
-                    last 60 s replayed first, then live frames.
-                    A second event type, "rec", reports recording state:
-                        {"on": true, "since": t}  or  {"on": false, "saved": "x.srt", "cues": n}
-                    It is sent on connect and whenever recording starts or stops.
-                    A third, "state", reports the detector's state whenever it changes
-                    (and once on connect):  {"state": "IDLE"|"ARM"|"READ", "t": secs}
-                    A fourth, "ev", carries each finished detector Event (see
-                    elron2.Event.as_dict) when its READ closes. The last 60 s of them are
-                    replayed on connect. Events are never written to recordings.
-                    The sample frames are unchanged; clients that don't listen for
-                    "state" or "ev" never notice them.
-POST /record/start  start recording to <outdir>/<timestamp>.srt   (idempotent)
-POST /record/stop   stop and write the .srt                       (idempotent)
+    {"t": secs since start, "v": volts, "g": uS or null}
+    (g is null when out of range / no contact). New clients get the
+    last 60 s replayed first, then live frames.
+    A second event type, "rec", reports recording state:
+        {"on": true, "since": t}  or  {"on": false, "saved": "x.srt", "cues": n}
+        It is sent on connect and whenever recording starts or stops.
+        A third, "state", reports the detector's state whenever it changes
+        (and once on connect):  {"state": "IDLE"|"ARM"|"READ", "t": secs}
+        A fourth, "ev", carries each finished detector Event (see
+        elron2.Event.as_dict) when its READ closes. The last 60 s of them are
+        replayed on connect. Events are never written to recordings.
+        The sample frames are unchanged; clients that don't listen for
+        "state" or "ev" never notice them.
+        POST /record/start  start recording to <outdir>/<timestamp>.srt   (idempotent)
+        POST /record/stop   stop and write the .srt                       (idempotent)
 
-The .srt matches elron's: one cue per sample, text = uS (4 decimals) or OPEN for
-no contact. Cue 0, at a negative timestamp, holds the detector params in effect
-(TOML in the cue text; see elron1115.srt_header) so a session can be reproduced.
-Pick a param profile with --profile (default.elron1115.toml if present); --set
-NAME=VALUE overrides single params on top.
-Samples stream to a .raw.csv first, so a power cut loses nothing: any
-leftover .raw.csv is converted to .srt the next time this starts.
-"""
+        The .srt matches elron's: one cue per sample, text = uS (4 decimals) or OPEN for
+        no contact. Cue 0, at a negative timestamp, holds the detector params in effect
+        (TOML in the cue text; see elron1115.srt_header) so a session can be reproduced.
+        Pick a param profile with --profile (default.elron1115.toml if present); --set
+        NAME=VALUE overrides single params on top.
+        Samples stream to a .raw.csv first, so a power cut loses nothing: any
+        leftover .raw.csv is converted to .srt the next time this starts.
+        """
 import argparse
 import json
 import os
@@ -43,7 +44,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from smbus2 import SMBus
 
 from elron1115 import (Detector, Params, add_profile_args, params_from_args,
-                       profile_label, srt_header)
+profile_label, srt_header)
 
 ADDR = 0x48                # ADS1115 default (ADDR pin to GND)
 REG_CONV, REG_CONFIG = 0x00, 0x01
@@ -60,21 +61,22 @@ ap.add_argument("--port", type=int, default=8000)
 ap.add_argument("--hz", type=float, default=20.0, help="samples per second (default 20)")
 ap.add_argument("--bus", type=int, default=1, help="I2C bus number (default 1)")
 ap.add_argument("--addr", type=lambda s: int(s, 0), default=ADDR,
-                help="ADS1115 address (default 0x48)")
+help="ADS1115 address (default 0x48)")
 ap.add_argument("--outdir", default="sessions",
-                help="where recorded .srt sessions go (default ./sessions)")
+help="where recorded .srt sessions go (default ./sessions)")
 ap.add_argument("--origin", default="*",
-                help="Access-Control-Allow-Origin value; set to your page's origin to "
-                     "stop other web pages from reading the stream or starting recordings")
+help="Access-Control-Allow-Origin value; set to your page's origin to "
+"stop other web pages from reading the stream or starting recordings")
 add_profile_args(ap)
 args = ap.parse_args()
 try:
     params = params_from_args(args)                    # defaults < profile TOML < --set
 except (ValueError, FileNotFoundError) as e:
     ap.error(str(e))
-PROFILE = profile_label(args.profile)
+    PROFILE = profile_label(args.profile)
 
-T0 = time.monotonic()
+    GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+    T0 = time.monotonic()
 
 
 def now():
@@ -115,17 +117,17 @@ def raw_to_srt(raw_path, end_ms=None):
             ms, _, val = line.rstrip("\n").partition(",")
             if ms.isdigit():                       # skips a torn last line
                 rows.append((int(ms), val or OPEN))
-    if not rows:
-        return None, 0
-    srt_path = raw_path[: -len(".raw.csv")] + ".srt"
-    tick = round(1000 / args.hz)
-    with open(srt_path, "w", encoding="utf-8") as out:
-        out.write(header)                              # cue 0: params, before t=0
-        for i, (ms, val) in enumerate(rows):
-            end = rows[i + 1][0] if i + 1 < len(rows) else (end_ms or ms + tick)
-            end = max(end, ms + 1)
-            out.write(f"{i + 1}\n{srt_time(ms)} --> {srt_time(end)}\n{val}\n\n")
-    return srt_path, len(rows)
+                if not rows:
+                    return None, 0
+                srt_path = raw_path[: -len(".raw.csv")] + ".srt"
+                tick = round(1000 / args.hz)
+                with open(srt_path, "w", encoding="utf-8") as out:
+                    out.write(header)                              # cue 0: params, before t=0
+                    for i, (ms, val) in enumerate(rows):
+                        end = rows[i + 1][0] if i + 1 < len(rows) else (end_ms or ms + tick)
+                        end = max(end, ms + 1)
+                        out.write(f"{i + 1}\n{srt_time(ms)} --> {srt_time(end)}\n{val}\n\n")
+                        return srt_path, len(rows)
 
 
 class Recorder:
@@ -147,7 +149,7 @@ class Recorder:
                     os.remove(raw)
                     if path:
                         done.append(path)
-        return done
+                        return done
 
     def state(self):
         return {"on": True, "since": round(self.t0, 3)} if self.active else {"on": False}
@@ -163,15 +165,15 @@ class Recorder:
             while os.path.exists(stem + ".srt") or os.path.exists(stem + ".raw.csv"):
                 n += 1
                 stem = f"{base}_{n}"
-            self.raw_path = stem + ".raw.csv"
-            self.f = open(self.raw_path, "w")
-            self.f.write(PARAMS_TAG + json.dumps({"profile": PROFILE, "params": asdict(params)},
-                                                 separators=(",", ":")) + "\n")
-            self.f.flush()                             # so a crash right now still keeps it
-            self.t0 = now()
-            self.last_flush = time.monotonic()
-            self.active = True
-            return True
+                self.raw_path = stem + ".raw.csv"
+                self.f = open(self.raw_path, "w")
+                self.f.write(PARAMS_TAG + json.dumps({"profile": PROFILE, "params": asdict(params)},
+                separators=(",", ":")) + "\n")
+                self.f.flush()                             # so a crash right now still keeps it
+                self.t0 = now()
+                self.last_flush = time.monotonic()
+                self.active = True
+                return True
 
     def add(self, t, g):
         """Called for every sample frame; a no-op unless recording."""
@@ -199,17 +201,17 @@ class Recorder:
             return path, n
 
 
-rec = Recorder(args.outdir)
+        rec = Recorder(args.outdir)
 
-det = Detector(params)                                 # fed from publish(), i.e. the reader thread only
-cur = {"state": None, "t": 0.0}                        # last state we announced
-events = deque(maxlen=50)                              # (t_end, encoded "ev" msg) for late joiners
+        det = Detector(params)                                 # fed from publish(), i.e. the reader thread only
+        cur = {"state": None, "t": 0.0}                        # last state we announced
+        events = deque(maxlen=50)                              # (t_end, encoded "ev" msg) for late joiners
 
-# ---- fan-out to clients -------------------------------------------------------
-HISTORY_S = 60
-history = deque(maxlen=int(args.hz * HISTORY_S) + 1)   # encoded SSE frames
-clients = set()                                        # one small queue per connection
-lock = threading.Lock()
+        # ---- fan-out to clients -------------------------------------------------------
+        HISTORY_S = 60
+        history = deque(maxlen=int(args.hz * HISTORY_S) + 1)   # encoded SSE frames
+        clients = set()                                        # one small queue per connection
+        lock = threading.Lock()
 
 
 def send_all(msg):
@@ -246,16 +248,16 @@ def publish(frame):
     except Exception as e:                             # a detector bug must never stop the data
         print(f"detector error: {e!r}; resetting it")
         det.reset()
-    with lock:
-        history.append(msg)
-        send_all(msg)
-        if det.state != cur["state"]:                  # a transition: tell everyone, once
-            cur["state"], cur["t"] = det.state, frame["t"]
-            send_all(state_msg(cur["state"], cur["t"]))
-        if ev:                                         # a READ just closed
-            m = named_msg("ev", ev.as_dict())
-            events.append((ev.t_end, m))
-            send_all(m)
+        with lock:
+            history.append(msg)
+            send_all(msg)
+            if det.state != cur["state"]:                  # a transition: tell everyone, once
+                cur["state"], cur["t"] = det.state, frame["t"]
+                send_all(state_msg(cur["state"], cur["t"]))
+                if ev:                                         # a READ just closed
+                    m = named_msg("ev", ev.as_dict())
+                    events.append((ev.t_end, m))
+                    send_all(m)
 
 
 def announce(state):
@@ -271,18 +273,18 @@ def reader():
                 bus = SMBus(args.bus)
                 bus.write_i2c_block_data(args.addr, REG_CONFIG, [CONFIG >> 8, CONFIG & 0xFF])
                 time.sleep(0.02)
-            hi, lo = bus.read_i2c_block_data(args.addr, REG_CONV, 2)   # big-endian
-            v = int.from_bytes([hi, lo], "big", signed=True) * LSB
-            g = (VCC - v) / (v * R_REF) * 1e6 if 0.001 < v < VCC - 0.001 else None
-            publish({"t": round(now(), 3), "v": round(v, 4),
-                     "g": None if g is None else round(g, 4)})
-            time.sleep(1 / args.hz)
+                hi, lo = bus.read_i2c_block_data(args.addr, REG_CONV, 2)   # big-endian
+                v = int.from_bytes([hi, lo], "big", signed=True) * LSB
+                g = (VCC - v) / (v * R_REF) * 1e6 if 0.001 < v < VCC - 0.001 else None
+                publish({"t": round(now(), 3), "v": round(v, 4),
+                "g": None if g is None else round(g, 4)})
+                time.sleep(1 / args.hz)
         except OSError:                                # I2C hiccup: report, retry
             if bus:
                 bus.close()
-            bus = None
-            publish({"t": round(now(), 3), "v": None, "g": None})
-            time.sleep(1)
+                bus = None
+                publish({"t": round(now(), 3), "v": None, "g": None})
+                time.sleep(1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -302,34 +304,53 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/stream":
+        path = self.path.split("?", 1)[0]
+        if path == "/stream":
             self.stream()
+        elif path in ("/", "/index.html"):
+            self.gui()
         else:
             self.send_error(404)
+
+    def gui(self):
+        """Serve index.html from next to this script. Read on every request, so
+        editing it on the Pi shows up on refresh without restarting anything."""
+        try:
+            with open(GUI_PATH, "rb") as f:
+                data = f.read()
+        except OSError:
+            self.send_error(404, "index.html not found next to serve.py")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         if self.path == "/record/start":
             if rec.start():
                 announce(rec.state())
-            body = rec.state()
-        elif self.path == "/record/stop":
-            res = rec.stop()
-            if res is None:                            # wasn't recording
                 body = rec.state()
+            elif self.path == "/record/stop":
+                res = rec.stop()
+                if res is None:                            # wasn't recording
+                    body = rec.state()
+                else:
+                    path, n = res
+                    body = {"on": False, "saved": os.path.basename(path) if path else None, "cues": n}
+                    announce(body)
             else:
-                path, n = res
-                body = {"on": False, "saved": os.path.basename(path) if path else None, "cues": n}
-                announce(body)
-        else:
-            self.send_error(404)
-            return
-        data = json.dumps(body).encode()
-        self.send_response(200)
-        self.cors()
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+                self.send_error(404)
+                return
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
 
     def stream(self):
         q = queue.Queue(maxsize=200)
@@ -338,47 +359,48 @@ class Handler(BaseHTTPRequestHandler):
             clients.add(q)
             st = dict(cur)
             recent = list(events)
-        try:
-            self.send_response(200)
-            self.cors()
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            for msg in backfill:
-                self.wfile.write(msg)
-            self.wfile.write(rec_msg(rec.state()))
-            if st["state"]:
-                self.wfile.write(state_msg(st["state"], st["t"]))
-            for t_end, m in recent:                    # recent events, so late joiners see the marks
-                if t_end > now() - HISTORY_S:
-                    self.wfile.write(m)
-            self.wfile.flush()
-            while True:
-                try:
-                    self.wfile.write(q.get(timeout=15))
-                except queue.Empty:
-                    self.wfile.write(b": ping\n\n")    # keep idle connections alive
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        finally:
-            with lock:
-                clients.discard(q)
+            try:
+                self.send_response(200)
+                self.cors()
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                for msg in backfill:
+                    self.wfile.write(msg)
+                    self.wfile.write(rec_msg(rec.state()))
+                    if st["state"]:
+                        self.wfile.write(state_msg(st["state"], st["t"]))
+                        for t_end, m in recent:                    # recent events, so late joiners see the marks
+                            if t_end > now() - HISTORY_S:
+                                self.wfile.write(m)
+                                self.wfile.flush()
+                                while True:
+                                    try:
+                                        self.wfile.write(q.get(timeout=15))
+                                    except queue.Empty:
+                                        self.wfile.write(b": ping\n\n")    # keep idle connections alive
+                                        self.wfile.flush()
+                                    except (BrokenPipeError, ConnectionResetError):
+                                        pass
+                                    finally:
+                                        with lock:
+                                            clients.discard(q)
 
 
-for p in rec.recover():
-    print(f"recovered unfinished session -> {p}")
-threading.Thread(target=reader, daemon=True).start()
-srv = ThreadingHTTPServer((args.host, args.port), Handler)
-srv.daemon_threads = True
-print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
-print(f"recordings -> {os.path.abspath(args.outdir)}")
-print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
-try:
-    srv.serve_forever()
-except KeyboardInterrupt:
-    pass
-finally:
-    res = rec.stop()                                   # don't lose a session on quit
-    if res and res[0]:
-        print(f"saved {res[0]} ({res[1]} cues)")
+                                            for p in rec.recover():
+                                                print(f"recovered unfinished session -> {p}")
+                                                threading.Thread(target=reader, daemon=True).start()
+                                                srv = ThreadingHTTPServer((args.host, args.port), Handler)
+                                                srv.daemon_threads = True
+                                                print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
+                                                print(f"gui        -> http://{args.host}:{args.port}/")
+                                                print(f"recordings -> {os.path.abspath(args.outdir)}")
+                                                print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
+                                                try:
+                                                    srv.serve_forever()
+                                                except KeyboardInterrupt:
+                                                    pass
+                                                finally:
+                                                    res = rec.stop()                                   # don't lose a session on quit
+                                                    if res and res[0]:
+                                                        print(f"saved {res[0]} ({res[1]} cues)")
