@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-elron1115.py: electrodermography read detection state machine.
-No GUI, no I/O, no threads: feed it samples, it hands back events.
+  ◢◣    elron1115.py - electrodermography read detection state machine.
+ ◢■■◣   No GUI, I/O, or threads: feed elron samples, elron hands back events.
+◢■■■■◣
 
-    IDLE   no contact, or the signal is still settling. No events are emitted.
-    ARM    watching. Any change bigger and faster than the thresholds opens a READ.
-    READ   one monotone excursion is open. It closes when the signal gives back
-           half of it, stops making progress, or times out. Each READ becomes
-           one Event.
+IDLE   no contact, or the signal is still settling. No events are emitted.
+ARM    watching. Any change bigger and faster than the thresholds opens a READ.
+READ   one monotone excursion is open. It closes when the signal gives back
+       half of it, stops making progress, or times out. Each READ becomes
+       one Event.
 
 It only measures: direction (+1 conductance up / -1 conductance down), amplitude
 in %, time to peak, and peak speed in %/s. What an event MEANS is up to you.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """elron1115-server.py: cli.py, but it /streams instead of printing. Data + recording; the UI is stream.html.
 
-    python3 stream.py                  # serves on :8000, sessions go to ./sessions
-    curl -N http://raspberrypi.local:8000/stream
+    python3 stream.py                  # serves on :8008, sessions go to ./sessions
+    curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
 GET  /stream        Server-Sent Events. Default events are samples:
@@ -57,7 +57,7 @@ R_REF, VCC = 100_000, 3.3
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="0.0.0.0", help="bind address (default all interfaces)")
-ap.add_argument("--port", type=int, default=8000)
+ap.add_argument("--port", type=int, default=8008)
 ap.add_argument("--hz", type=float, default=20.0, help="samples per second (default 20)")
 ap.add_argument("--bus", type=int, default=1, help="I2C bus number (default 1)")
 ap.add_argument("--addr", type=lambda s: int(s, 0), default=ADDR,

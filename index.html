@@ -325,7 +325,7 @@
     <section>
 
       <div id="src">
-        <input id="pi" placeholder="raspberrypi.local:8000" spellcheck="false">
+        <input id="pi" placeholder="raspberrypi.local:8008" spellcheck="false">
         <button id="go" class="btn">connect</button>
       </div>
 
@@ -1008,7 +1008,7 @@
     try { saved = localStorage.pi || ""; } catch (e) { }
     // served by the Pi itself over plain http: the stream is on this same host
     const here = location.protocol === "http:" ? location.host : "";
-    $("pi").value = new URLSearchParams(location.search).get("pi") || saved || here || "raspberrypi.local:8000";
+    $("pi").value = new URLSearchParams(location.search).get("pi") || saved || here || "raspberrypi.local:8008";
     $("go").onclick = connect;
     $("pi").onkeydown = e => { if (e.key === "Enter") connect(); };
 
