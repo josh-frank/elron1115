@@ -122,11 +122,28 @@
     }
 
     .ta-row input {
-      width: 12rem;
+      width: 8rem;
+      background: #1a1a1a;
+      border: 1px solid #555;
+      border-radius: 4px;
+      color: #ddd;
+      font-family: monospace;
+      font-size: 1em;
+      text-align: center;
+      padding: 4px;
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+
+    .ta-row input::-webkit-inner-spin-button,
+    .ta-row input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
     }
 
     .ta-row .btn {
-      padding: 2px 12px;
+      min-width: 3em;
+      padding: 2px 6px;
       user-select: none;
       touch-action: none;
     }
@@ -220,7 +237,7 @@
     }
 
     #readout {
-      font-size: xx-large;
+      font-size: large;
       margin-top: 6px;
     }
 
@@ -322,18 +339,25 @@
 
       <div class="controls">
         <div class="ta">
-          Tone Arm (scroll): <span class="val" id="ta-v">—</span>
+          tone (scroll): <span id="ta-unit">µS</span>
           <div class="ta-row">
-            <button class="btn" id="ta-dn" title="lower (hold to repeat)">−</button>
-            <input id="ta" type="range" min="-3" max="4.6" step="0.001" value="0">
-            <button class="btn" id="ta-up" title="raise (hold to repeat)">+</button>
+            <button class="btn" id="ta-dn2" title="tone arm: lower fast (hold to repeat)">−−</button>
+            <button class="btn" id="ta-dn" title="tone arm: lower (hold to repeat)">−</button>
+            <input id="ta" type="number" step="any" aria-label="tone arm">
+            <button class="btn" id="ta-up" title="tone arm: raise (hold to repeat)">+</button>
+            <button class="btn" id="ta-up2" title="tone arm: raise fast (hold to repeat)">++</button>
           </div>
         </div>
-        <label>
-          Sensitivity (zoom): <span class="val" id="sens-v">—</span>
-          <br>
-          <input id="sens" type="range" min="0.01" max="5" step="0.01" value="2">
-        </label>
+        <div class="ta">
+          sensitivity (zoom): <span class="val" id="sens-v">—</span>
+          <div class="ta-row">
+            <button class="btn" id="sens-dn2" title="sensitivity: lower fast (hold to repeat)">−−</button>
+            <button class="btn" id="sens-dn" title="sensitivity: lower (hold to repeat)">−</button>
+            <input id="sens" type="number" step="any" min="0.01" max="5" value="2" aria-label="sensitivity">
+            <button class="btn" id="sens-up" title="sensitivity: raise (hold to repeat)">+</button>
+            <button class="btn" id="sens-up2" title="sensitivity: raise fast (hold to repeat)">++</button>
+          </div>
+        </div>
       </div>
 
     </section>
@@ -351,22 +375,22 @@
       <div id="note"></div>
 
       <div id="menus">
-        <label>Display
+        <label>display
           <select id="disp">
-            <option value="needle">Needle</option>
+            <option value="needle">needle</option>
             <option value="glow">LED glow</option>
             <option value="fill">LED fill</option>
-            <option value="drums">Drums</option>
+            <option value="drums">drums</option>
           </select>
         </label>
-        <label>Scale
+        <label>scale
           <select id="scale">
-            <option value="off">Off</option>
-            <option value="abs">S / Ω</option>
+            <option value="off">off</option>
+            <option value="abs">S/Ω</option>
             <option value="pct">% delta</option>
           </select>
         </label>
-        <label>Units
+        <label>units
           <select id="units">
             <option value="u">µS</option>
             <option value="n">nS</option>
@@ -435,7 +459,17 @@
     const AUTO_SQUEEZE_MIN_PCT = 5;       // a rise smaller than this isn't a squeeze
 
     let sensitivity = 2;
-    $("sens").oninput = e => { sensitivity = parseFloat(e.target.value); placeNeedle(); render(); };
+    function setSens(x) {
+      const el = $("sens");
+      sensitivity = clamp(x, parseFloat(el.min), parseFloat(el.max));
+      el.value = +sensitivity.toFixed(3);
+      placeNeedle();
+      render();
+    }
+    $("sens").onchange = e => {
+      const x = parseFloat(e.target.value);
+      setSens(x > 0 ? x : sensitivity);                       // junk reverts
+    };
 
     // ── needle state ──
     // A dt-aware EMA driven by the stream's own timestamps (d.t, seconds), so the
@@ -469,26 +503,25 @@
     }
 
     // ── tone arm (manual; the only thing that ever moves `ref`) ──
-    // Controls: slider (coarse, log scale), +/- buttons (fine, hold to repeat),
-    // mouse wheel over the dial (1% a notch, Shift = 5%). "Up" always means up in the
-    // displayed unit, so in the Ω view the slider and wheel run the other way.
+    // Controls: number field (type a value), -/+ (fine) and --/++ (fast) buttons, hold to
+    // repeat, mouse wheel over the dial (1% a notch, Shift = 5%). "Up" always means up in
+    // the displayed unit, so in the Ω view the buttons and wheel run the other way in uS.
     const REF_MIN = 1e-3, REF_MAX = 1e4;                      // uS
-    const SL_MIN = Math.log(0.05), SL_MAX = Math.log(100);    // slider span, uS (log)
     let ref = (() => {                                        // survives reloads and reconnects
       try { const v = parseFloat(localStorage.ref); return v > 0 ? v : null; } catch (e) { return null; }
     })();
     const dir = () => units === "r" ? -1 : 1;
 
-    function syncSlider() {
-      const s = $("ta"), d = dir();
-      s.min = d > 0 ? SL_MIN : -SL_MAX;
-      s.max = d > 0 ? SL_MAX : -SL_MIN;
-      if (ref !== null) s.value = d * Math.log(ref);
+    // the field shows the tone arm in uS, nS or kOhm
+    const taValue = g => units === "r" ? 1e3 / g : units === "n" ? g * 1000 : g;
+    const taToG = v => units === "r" ? 1e3 / v : units === "n" ? v / 1000 : v;
+    function syncTa() {
+      $("ta-unit").textContent = units === "r" ? "kΩ" : units === "n" ? "nS" : "µS";
+      if (document.activeElement !== $("ta")) $("ta").value = ref === null ? "" : +taValue(ref).toPrecision(5);
     }
-    function setRef(x, fromSlider) {
+    function setRef(x) {
       ref = clamp(x, REF_MIN, REF_MAX);
       save("ref", ref);
-      if (!fromSlider) syncSlider();
       placeNeedle();
       render();
     }
@@ -497,7 +530,12 @@
       const f = 1 + pct / 100;
       setRef(dir() > 0 ? ref * f : ref / f);
     }
-    $("ta").oninput = e => setRef(Math.exp(dir() * parseFloat(e.target.value)), true);
+    $("ta").onchange = e => {
+      const v = parseFloat(e.target.value);
+      if (v > 0) setRef(taToG(v));
+      e.target.blur();                                        // junk reverts
+      syncTa();
+    };
 
     $("dial").addEventListener("wheel", e => {
       e.preventDefault();
@@ -505,23 +543,25 @@
       stepRef(-Math.sign(dy) * (e.shiftKey ? 5 : 1) * Math.min(Math.abs(dy) / 100, 1));
     }, { passive: false });
 
-    function holdRepeat(btn, sign) {
-      let delay = null, timer = null, n = 0;
+    function holdRepeat(btn, step) {
+      let delay = null, timer = null;
       const stop = () => { clearTimeout(delay); clearInterval(timer); };
       btn.onpointerdown = e => {
         e.preventDefault();
+        if (e.button !== 0) return;
+        document.activeElement.blur();                        // so the fields refresh
         stop();
-        n = 0;
-        stepRef(sign * 0.25);
-        delay = setTimeout(() => {
-          timer = setInterval(() => stepRef(sign * (++n > 25 ? 1 : 0.25)), 40);   // speeds up after ~1 s
-        }, 350);
+        step();
+        delay = setTimeout(() => { timer = setInterval(step, 60); }, 350);
       };
       btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
+      btn.onclick = e => { if (e.detail === 0) step(); };     // keyboard
     }
-    holdRepeat($("ta-up"), +1);
-    holdRepeat($("ta-dn"), -1);
-    syncSlider();
+    // tone arm: 0.25% / 2% a step; sensitivity: 0.01 / 0.1 a step
+    for (const [id, sign, fast] of [["dn2", -1, true], ["dn", -1, false], ["up", 1, false], ["up2", 1, true]]) {
+      holdRepeat($("ta-" + id), () => stepRef(sign * (fast ? 2 : 0.25)));
+      holdRepeat($("sens-" + id), () => setSens(+(sensitivity + sign * (fast ? 0.1 : 0.01)).toFixed(3)));
+    }
 
     // ── LED bar (same idea as the curses meter) ──
     const NSEG = 41, C = (NSEG - 1) / 2;
@@ -683,7 +723,7 @@
     // "r" shows resistance = 1/conductance. 1 nS = 1 GΩ, 1 µS = 1 MΩ. Resistance
     // falls as conductance rises, so it is not symmetric: Sensitivity is shown
     // as two separate changes (right end / left end) rather than a single ±.
-    $("units").onchange = e => { units = e.target.value; save("units", units); syncSlider(); render(); };
+    $("units").onchange = e => { units = e.target.value; save("units", units); render(); };
 
     function fmtG(x) {                       // uS number, curses-style precision
       const a = Math.abs(x);
@@ -790,7 +830,7 @@
 
     function render() {
       $("us").textContent = showVal(lastG);
-      $("ta-v").textContent = showVal(ref);                    // the tone arm, in the chosen unit
+      syncTa();
 
       const half = 1 / sensitivity;                            // uS from center to dial end
       if (units === "r") {
@@ -984,9 +1024,8 @@
       }
       const [start, sweep] = squeezeFracs();
       if (sweep <= 0) { showNote("auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP", "bad"); return; }
-      const span = rise.hi - rise.lo, sl = $("sens");
-      sensitivity = clamp(2 * sweep / span, parseFloat(sl.min), parseFloat(sl.max));
-      sl.value = sensitivity;
+      const span = rise.hi - rise.lo;
+      setSens(2 * sweep / span);
       setRef(refFor(rise.lo, start));
       const got = span * sensitivity / 2;    // less than asked if Sensitivity hit its limit
       showNote(`set up: squeeze +${((rise.hi / rise.lo - 1) * 100).toFixed(0)}% swept ${Math.round(got * 100)}% of the dial`);
