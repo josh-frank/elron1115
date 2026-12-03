@@ -77,13 +77,13 @@
     .ctl {
       text-align: center;
       flex: 1;
-      max-width: 230px;
+      max-width: 260px;
     }
 
     .knob {
       display: block;
       width: 100%;
-      max-width: 200px;
+      max-width: 230px;
       margin: 0 auto;
       touch-action: none;
       cursor: grab;
@@ -107,7 +107,7 @@
 
     .win {
       display: inline-block;
-      min-width: 9.5em;
+      min-width: 12em;
       margin-top: 6px;
       padding: 3px 8px;
       border-radius: 4px;
@@ -194,14 +194,14 @@
         style="right:10px;bottom:10px;--a:5deg"></i>
       <div class="bezel"><svg id="dial" viewBox="0 0 600 310" role="img" aria-label="analog meter"></svg></div>
       <div class="row">
-        <div class="ctl"><svg class="knob" id="tone" viewBox="-70 -70 140 140" tabindex="0" role="slider"
-            aria-label="tone"></svg>
-          <div class="name">TONE</div>
+        <div class="ctl"><svg class="knob" id="tone" viewBox="-82 -82 164 164" tabindex="0" role="slider"
+            aria-label="tone arm" aria-valuemin="0" aria-valuemax="7"></svg>
+          <div class="name">TONE ARM</div>
           <div class="win" id="tone-v">—</div>
         </div>
         <div class="badge">elron1115<small>SKIN CONDUCTANCE</small></div>
-        <div class="ctl"><svg class="knob" id="sens" viewBox="-70 -70 140 140" tabindex="0" role="slider"
-            aria-label="sensitivity"></svg>
+        <div class="ctl"><svg class="knob" id="sens" viewBox="-82 -82 164 164" tabindex="0" role="slider"
+            aria-label="sensitivity" aria-valuemin="1" aria-valuemax="32"></svg>
           <div class="name">SENS</div>
           <div class="win" id="sens-v">—</div>
         </div>
@@ -279,43 +279,86 @@
     })();
 
     // ── controls: same meaning as index.html. needle position = (reading - ref) * sens ──
-    const SENS_MIN = 0.01, SENS_MAX = 5, REF_MIN = 1e-3, REF_MAX = 1e4;
+    // Tone arm: a bounded 0..7 dial, one unit per decade of reference conductance.
+    //   tone = log10(ref / REF_MIN), so 0 = 0.001 µS, 4 = 10 µS, 7 = 10000 µS (REF_MAX).
+    // Sensitivity: a 1..32 dial in octaves (1 2 4 8 16 32); dial number = sens * SENS_K, and the
+    //   needle's full scale is ±1/sens µS, so 1 = ±4 µS ... 8 = ±0.5 µS ... 32 = ±0.125 µS.
+    const REF_MIN = 1e-3, REF_MAX = 1e4, TONE_MAX = 7;
+    const SENS_K = 4, SENS_MIN = 1 / SENS_K, SENS_MAX = 32 / SENS_K;
+    const SWEEP = 270;                                           // degrees of knob travel, both dials
     let ref = parseFloat(store("ref")) > 0 ? parseFloat(store("ref")) : null;   // shared with index.html
     let sens = clamp(parseFloat(store("mkSens")) || 2, SENS_MIN, SENS_MAX);
-    let toneTurn = 0;                                            // degrees, display only
 
-    function buildKnob(svg, scaled) {
-      let s = `<defs><radialGradient id="cap-${svg.id}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#5a6064"/><stop offset=".45" stop-color="#1d2022"/><stop offset="1" stop-color="#050606"/></radialGradient></defs>`;
-      if (scaled) {                                              // sensitivity: fixed 270° scale
-        s += arc(0, 0, 57, -135, 135, 1.2);
-        for (let i = 0; i <= 20; i++) s += line(0, 0, 57, i % 5 ? 62 : 66, -135 + i * 13.5, i % 5 ? .8 : 1.8);
-      } else {                                                   // tone: endless, so a full ring
-        for (let i = 0; i < 60; i++) s += line(0, 0, 58, i % 5 ? 61 : 65, i * 6, i % 5 ? .6 : 1.4);
+    const toneOf = r => Math.log10(r / REF_MIN), refOf = t => REF_MIN * Math.pow(10, t);
+    const toneToDeg = t => -SWEEP / 2 + SWEEP * t / TONE_MAX;
+    const sensToDeg = v => -SWEEP / 2 + SWEEP * Math.log(v / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN);
+
+    // Black bakelite pointer knobs, after the Mark V: a long tapered paddle for the tone arm, a round
+    // skirted knob with a short wedge pointer for sensitivity. Lighting is fixed (top-left): the gloss
+    // sits in a counter-rotating group, so it stays put while the pointer turns under it.
+    const PADDLE = "M-6 -52Q0 -55 6 -52L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14Z";
+    const WEDGE = "M-9 -4Q0 4 9 -4L3.2 -46Q0 -49.5 -3.2 -46Z";
+    const numeral = (r, deg, txt) => { const [x, y] = at(0, 0, r, deg); return `<text x="${x}" y="${y}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171a">${txt}</text>`; };
+    function buildKnob(svg, kind) {
+      const id = svg.id, tone = kind === "tone";
+      let s = `<defs>
+        <radialGradient id="bk-${id}" cx="38%" cy="28%" r="90%"><stop offset="0" stop-color="#47433c"/><stop offset=".45" stop-color="#1c1b19"/><stop offset="1" stop-color="#060606"/></radialGradient>
+        <radialGradient id="gl-${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        <filter id="bl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+        <clipPath id="cp-${id}"><path d="${tone ? PADDLE : WEDGE}"/></clipPath></defs>`;
+      // printed scale on the panel
+      s += arc(0, 0, 58, -SWEEP / 2, SWEEP / 2, 1.2);
+      if (tone) {                                                // 0..7, a tick every quarter unit
+        for (let i = 0; i <= 28; i++) {
+          const deg = toneToDeg(i / 4), major = i % 4 === 0;
+          s += line(0, 0, 58, major ? 68 : 63, deg, major ? 1.8 : .8);
+          if (major) s += numeral(76, deg, i / 4);
+        }
+      } else {                                                   // 1 2 4 8 16 32, a tick every quarter octave
+        for (let i = 0; i <= 20; i++) {
+          const deg = -SWEEP / 2 + SWEEP * i / 20, major = i % 4 === 0;
+          s += line(0, 0, 58, major ? 68 : 63, deg, major ? 1.8 : .8);
+          if (major) s += numeral(76, deg, 1 << (i / 4));
+        }
       }
-      s += `<circle cy="5" r="49" fill="#0005"/><g class="turn"><circle r="49" fill="#0d0f10"/>`;
-      for (let i = 0; i < 48; i++) s += line(0, 0, 41, 49, i * 7.5, 2.6, "#33383b");   // knurling
-      s += `</g><circle r="40" fill="url(#cap-${svg.id})" stroke="#000"/><g class="turn"><line y1="-14" y2="-39" stroke="#f4f1e4" stroke-width="4" stroke-linecap="round"/></g>`;
+      // shadow, thrown down and to the right
+      s += `<g class="turn" data-off="3 5" filter="url(#bl-${id})" opacity=".55"><circle r="${tone ? 27 : 34}"/><path d="${tone ? PADDLE : WEDGE}"/></g>`;
+      if (tone) {
+        s += `<circle r="27" fill="url(#bk-${id})" stroke="#000"/><circle r="22" fill="none" stroke="#8b857a" stroke-opacity=".25"/>
+          <g class="turn"><path d="${PADDLE}" fill="url(#bk-${id})" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="${PADDLE}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.86)"/>
+          <g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-7" cy="-16" rx="12" ry="30" fill="url(#gl-${id})" transform="rotate(14 -7 -16)"/></g></g></g>`;
+      } else {
+        s += `<circle r="34" fill="url(#bk-${id})" stroke="#000" stroke-width="1.3"/><circle r="30" fill="none" stroke="#8b857a" stroke-opacity=".22"/>
+          <circle r="25" fill="url(#bk-${id})" stroke="#000" stroke-opacity=".6"/><circle cx="-8" cy="-10" r="12" fill="url(#gl-${id})"/>
+          <g class="turn"><path d="${WEDGE}" fill="url(#bk-${id})" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="${WEDGE}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.78)"/>
+          <g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-4" cy="-24" rx="7" ry="22" fill="url(#gl-${id})"/></g></g></g>`;
+      }
       svg.innerHTML = s;
     }
-    buildKnob($("tone"), false);
-    buildKnob($("sens"), true);
+    buildKnob($("tone"), "tone");
+    buildKnob($("sens"), "sens");
 
-    const sensToDeg = v => -135 + 270 * Math.log(v / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN);
     function showControls() {
-      const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g => g.setAttribute("transform", `rotate(${deg})`));
-      turn("tone", toneTurn); turn("sens", sensToDeg(sens));
-      $("tone-v").textContent = ref === null ? "—" : `${ref.toPrecision(4)} µS`;
-      $("sens-v").textContent = `±${(1 / sens).toPrecision(3)} µS`;
-      for (const [id, v] of [["tone", $("tone-v").textContent], ["sens", $("sens-v").textContent]]) $(id).setAttribute("aria-valuetext", v);
+      const tone = ref === null ? null : toneOf(ref), n = sens * SENS_K;
+      const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g =>
+        g.setAttribute("transform", `${g.dataset.off ? `translate(${g.dataset.off}) ` : ""}rotate(${deg * (g.dataset.k || 1)})`));
+      turn("tone", toneToDeg(tone === null ? 0 : tone)); turn("sens", sensToDeg(sens));
+      $("tone-v").textContent = tone === null ? "—" : `${tone.toFixed(2)} · ${ref.toPrecision(4)} µS`;
+      $("sens-v").textContent = `${n.toPrecision(3)} · ±${(1 / sens).toPrecision(3)} µS`;
+      $("tone").setAttribute("aria-valuenow", tone === null ? 0 : tone.toFixed(2));
+      $("sens").setAttribute("aria-valuenow", n.toFixed(2));
+      for (const id of ["tone", "sens"]) $(id).setAttribute("aria-valuetext", $(id + "-v").textContent);
     }
     function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
-    // d = degrees of knob rotation, clockwise positive
-    function twist(id, d) {
-      if (id === "tone") { if (ref === null) return; toneTurn += d; setRef(ref * Math.exp(d * 0.0025)); }
-      else { sens = clamp(sens * Math.exp(d / 270 * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
+    // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
+    function twist(id, d, gain = 1) {
+      if (id === "tone") { if (ref === null) return; setRef(refOf(clamp(toneOf(ref) + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX))); }
+      else { sens = clamp(sens * Math.exp(d * gain / SWEEP * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
     }
     for (const id of ["tone", "sens"]) {
-      const el = $(id);
+      const el = $(id), fine = id === "tone" ? 0.1 : 1;           // a tone unit is a whole decade, so wheel/keys take small steps
       let last = null;
       const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
       el.addEventListener("pointerdown", e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = angle(e); });
@@ -326,21 +369,21 @@
         twist(id, e.shiftKey ? d / 5 : d);
       });
       for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, () => { last = null; });
-      el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4)); }, { passive: false });
+      el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4), fine); }, { passive: false });
       el.addEventListener("keydown", e => {
         const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-        if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2)); }
+        if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2), fine); }
       });
     }
 
     // ── needle physics, ported from meter-needle's Meter.jsx ──
     // The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
     // those units at a fixed 60 Hz step (same feel on any display), then maps to this dial.
-    const SPAN =    270,
-          SPRING =  13 / 400,
-          DAMPING = 37 / 40,
-          BOUNCE =  2 / 3,
-          STEP =    1000 / 60;
+    const SPAN = 270,
+      SPRING = 13 / 400,
+      DAMPING = 37 / 40,
+      BOUNCE = 2 / 3,
+      STEP = 1000 / 60;
     let pos = 0, vel = 0, target = 0;                            // 0 .. SPAN
     function retarget() {
       const f = smooth === null || ref === null ? 0 : clamp(((smooth - ref) * sens + 1) / 2, 0, 1);
