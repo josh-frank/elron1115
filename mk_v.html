@@ -107,6 +107,7 @@
 
     .win {
       display: inline-block;
+      line-height: 1.4;
       min-width: 12em;
       margin-top: 6px;
       padding: 3px 8px;
@@ -208,7 +209,8 @@
       </div>
       <div class="foot"><span><i class="lamp" id="lamp"></i><span id="st">CONNECTING</span></span>
         <span><button id="set" title="center the needle on the current reading">CENTER</button>
-          <button id="demo" aria-pressed="false" title="simulated signal">DEMO</button></span>
+          <button id="unit" aria-pressed="false"
+            title="conductance in µS, or nS when pressed (×1000)">n/µ</button></span>
       </div>
     </div>
   </main>
@@ -279,25 +281,37 @@
     })();
 
     // ── controls: same meaning as index.html. needle position = (reading - ref) * sens ──
-    // Tone arm: a bounded 0..7 dial, one unit per decade of reference conductance.
-    //   tone = log10(ref / REF_MIN), so 0 = 0.001 µS, 4 = 10 µS, 7 = 10000 µS (REF_MAX).
+    // Tone arm: the Mark V's range control, on a 0..7 dial. The needle sits at SET when the resistance
+    // across the cans equals the resistance the TA setting stands for:
+    //     R = 21250 · (TA − 0.941) / (6.5 − TA)         TA = 0.941 + 5.559 · R / (R + 21250)
+    // so TA 2 = 5,000 Ω and TA 3 = 12,500 Ω (Touretzky, "Secrets of the E-Meter"; the formula is from
+    // Ralph Hilton's Mark V schematics). TA 0.941 is a dead short and TA 6.5 an open circuit.
+    // `ref` stays in µS (it is shared with index.html): ref = 1e6 / R.
     // Sensitivity: a 1..32 dial in octaves (1 2 4 8 16 32); dial number = sens * SENS_K, and the
     //   needle's full scale is ±1/sens µS, so 1 = ±4 µS ... 8 = ±0.5 µS ... 32 = ±0.125 µS.
     const REF_MIN = 1e-3, REF_MAX = 1e4, TONE_MAX = 7;
+    const TA_0 = 0.941, TA_SPAN = 5.559, TA_R = 21250, TA_OPEN = TA_0 + TA_SPAN;   // TA_OPEN = 6.5
     const SENS_K = 4, SENS_MIN = 1 / SENS_K, SENS_MAX = 32 / SENS_K;
     const SWEEP = 270;                                           // degrees of knob travel, both dials
     let ref = parseFloat(store("ref")) > 0 ? parseFloat(store("ref")) : null;   // shared with index.html
     let sens = clamp(parseFloat(store("mkSens")) || 2, SENS_MIN, SENS_MAX);
 
-    const toneOf = r => Math.log10(r / REF_MIN), refOf = t => REF_MIN * Math.pow(10, t);
+    const toneOf = r => { const R = 1e6 / r; return TA_0 + TA_SPAN * R / (R + TA_R); };                  // µS -> TA
+    const TA_LO = toneOf(REF_MAX), TA_HI = toneOf(REF_MIN);                                          // where the knob hits its stops
+    const refOf = t => 1e6 / (TA_R * (clamp(t, TA_LO, TA_HI) - TA_0) / (TA_OPEN - clamp(t, TA_LO, TA_HI)));   // TA -> µS
+    let nano = store("mkUnit") === "n";                          // conductance shown in nS instead of µS
+    const sig = (x, p = 4) => x >= Math.pow(10, p) ? String(Math.round(x)) : x.toPrecision(p);
+    const fmtG = (uS, p = 4) => `${sig(nano ? uS * 1000 : uS, p)} ${nano ? "nS" : "µS"}`;
+    const fmtR = R => R < 1e3 ? `${R.toPrecision(3)} Ω` : R < 1e6 ? `${(R / 1e3).toPrecision(3)} kΩ` : `${(R / 1e6).toPrecision(3)} MΩ`;
     const toneToDeg = t => -SWEEP / 2 + SWEEP * t / TONE_MAX;
+    let ta = ref === null ? 0 : toneOf(ref);                     // where the tone arm knob physically is, 0..7
     const sensToDeg = v => -SWEEP / 2 + SWEEP * Math.log(v / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN);
 
     // Black bakelite pointer knobs, after the Mark V: a long tapered paddle for the tone arm, a round
     // skirted knob with a short wedge pointer for sensitivity. Lighting is fixed (top-left): the gloss
     // sits in a counter-rotating group, so it stays put while the pointer turns under it.
-    const PADDLE = "M-6 -52Q0 -55 6 -52L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14Z";
-    const WEDGE = "M-9 -4Q0 4 9 -4L3.2 -46Q0 -49.5 -3.2 -46Z";
+    const PADDLE = "M0 -57.5L2.6 -50L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14L-2.6 -50Z";
+    const WEDGE = "M-10 -4Q0 5 10 -4L2.4 -51L0 -57.5L-2.4 -51Z";
     const numeral = (r, deg, txt) => { const [x, y] = at(0, 0, r, deg); return `<text x="${x}" y="${y}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171a">${txt}</text>`; };
     function buildKnob(svg, kind) {
       const id = svg.id, tone = kind === "tone";
@@ -312,13 +326,18 @@
         for (let i = 0; i <= 28; i++) {
           const deg = toneToDeg(i / 4), major = i % 4 === 0;
           s += line(0, 0, 58, major ? 68 : 63, deg, major ? 1.8 : .8);
-          if (major) s += numeral(76, deg, i / 4);
+          if (major && i >= 4 && i <= 24) s += numeral(76, deg, i / 4);   // the original numbers 1-6 only
+        }
+        for (const [mark, label] of [[2, "5k"], [3, "12.5k"]]) {  // the Mark V's two calibration resistors, in ohms
+          const deg = toneToDeg(mark), [dx, dy] = at(0, 0, 58, deg);
+          const [tx, ty] = at(0, 0, 49, deg);                    // label directly inside its dot, where the pointer tip is only a sliver
+          s += `<circle cx="${dx}" cy="${dy}" r="3" fill="#14171a"/><text x="${tx}" y="${ty}" font-size="7.5" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171a">${label}</text>`;
         }
       } else {                                                   // 1 2 4 8 16 32, a tick every quarter octave
-        for (let i = 0; i <= 20; i++) {
-          const deg = -SWEEP / 2 + SWEEP * i / 20, major = i % 4 === 0;
-          s += line(0, 0, 58, major ? 68 : 63, deg, major ? 1.8 : .8);
-          if (major) s += numeral(76, deg, 1 << (i / 4));
+        const octDeg = n => -SWEEP / 2 + SWEEP * Math.log2(n) / 5;
+        for (let k = 0; k <= 5; k++) {
+          s += line(0, 0, 58, 68, octDeg(1 << k), 1.8) + numeral(76, octDeg(1 << k), 1 << k);
+          if (k < 5) for (const m of [1.25, 1.5, 1.75]) s += line(0, 0, 58, m === 1.5 ? 65 : 62, octDeg(m * (1 << k)), .8);
         }
       }
       // shadow, thrown down and to the right
@@ -333,7 +352,7 @@
           <circle r="25" fill="url(#bk-${id})" stroke="#000" stroke-opacity=".6"/><circle cx="-8" cy="-10" r="12" fill="url(#gl-${id})"/>
           <g class="turn"><path d="${WEDGE}" fill="url(#bk-${id})" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>
           <path d="${WEDGE}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.78)"/>
-          <g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-4" cy="-24" rx="7" ry="22" fill="url(#gl-${id})"/></g></g></g>`;
+          <g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-3" cy="-28" rx="5" ry="24" fill="url(#gl-${id})"/></g></g></g>`;
       }
       svg.innerHTML = s;
     }
@@ -341,24 +360,32 @@
     buildKnob($("sens"), "sens");
 
     function showControls() {
-      const tone = ref === null ? null : toneOf(ref), n = sens * SENS_K;
+      if (ref !== null && Math.abs(Math.log(ref / refOf(ta))) > 1e-6) ta = toneOf(ref);   // ref moved on its own (CENTER, demo): follow it
+      const tone = ref === null ? null : ta, n = sens * SENS_K;
       const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g =>
         g.setAttribute("transform", `${g.dataset.off ? `translate(${g.dataset.off}) ` : ""}rotate(${deg * (g.dataset.k || 1)})`));
       turn("tone", toneToDeg(tone === null ? 0 : tone)); turn("sens", sensToDeg(sens));
-      $("tone-v").textContent = tone === null ? "—" : `${tone.toFixed(2)} · ${ref.toPrecision(4)} µS`;
-      $("sens-v").textContent = `${n.toPrecision(3)} · ±${(1 / sens).toPrecision(3)} µS`;
-      $("tone").setAttribute("aria-valuenow", tone === null ? 0 : tone.toFixed(2));
+      const R = tone === null ? "" : tone >= TA_OPEN ? "open" : tone <= TA_0 ? "short" : fmtR(1e6 / ref);
+      $("tone-v").innerHTML = tone === null ? "—" : `${tone.toFixed(2)} · ${R}<br>${fmtG(ref)}`;
+      $("sens-v").textContent = `${n.toPrecision(3)} · ±${fmtG(1 / sens, 3)}`;
+      $("tone").setAttribute("aria-valuetext", tone === null ? "—" : `${tone.toFixed(2)}, ${R}, ${fmtG(ref)}`);
+      $("sens").setAttribute("aria-valuetext", $("sens-v").textContent);
+      $("unit").setAttribute("aria-pressed", nano);
+      $("tone").setAttribute("aria-valuenow", tone === null ? 0 : tone.toFixed(2));  // Home / End jump to the stops
       $("sens").setAttribute("aria-valuenow", n.toFixed(2));
-      for (const id of ["tone", "sens"]) $(id).setAttribute("aria-valuetext", $(id + "-v").textContent);
     }
     function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
     // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
     function twist(id, d, gain = 1) {
-      if (id === "tone") { if (ref === null) return; setRef(refOf(clamp(toneOf(ref) + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX))); }
+      if (id === "tone") { if (ref === null) return; showControls(); ta = clamp(ta + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX); setRef(refOf(ta)); }
       else { sens = clamp(sens * Math.exp(d * gain / SWEEP * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
     }
+    function jump(id, f) {                                       // f = 0 (counter-clockwise stop) .. 1 (clockwise stop)
+      if (id === "tone") { if (ref === null) return; ta = f * TONE_MAX; setRef(refOf(ta)); }
+      else { sens = SENS_MIN * Math.pow(SENS_MAX / SENS_MIN, f); store("mkSens", sens); retarget(); showControls(); }
+    }
     for (const id of ["tone", "sens"]) {
-      const el = $(id), fine = id === "tone" ? 0.1 : 1;           // a tone unit is a whole decade, so wheel/keys take small steps
+      const el = $(id), fine = id === "tone" ? 0.25 : 1;           // a tone unit is a whole decade, so wheel/keys take small steps
       let last = null;
       const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
       el.addEventListener("pointerdown", e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = angle(e); });
@@ -371,6 +398,7 @@
       for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, () => { last = null; });
       el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4), fine); }, { passive: false });
       el.addEventListener("keydown", e => {
+        if (e.key === "Home" || e.key === "End") { e.preventDefault(); jump(id, e.key === "End" ? 1 : 0); return; }
         const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
         if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2), fine); }
       });
@@ -439,7 +467,6 @@
 
     function setDemo(on) {
       demo = on;
-      $("demo").setAttribute("aria-pressed", on);
       clearInterval(demoTimer);
       if (es) { es.close(); es = null; }
       clearSignal();
@@ -455,7 +482,7 @@
       }, 50);
       showControls();
     }
-    $("demo").onclick = () => setDemo(!demo);
+    $("unit").onclick = () => { nano = !nano; store("mkUnit", nano ? "n" : "u"); showControls(); };   // the simulated signal is still there at ?demo
     $("set").onclick = () => { if (smooth !== null) setRef(smooth); };
     setInterval(() => { if (lastRx && performance.now() - lastRx > 2000) { clearSignal(); status("NO DATA"); } }, 500);
 
