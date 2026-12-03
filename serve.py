@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""elron1115-server.py: cli.py, but it /streams instead of printing. Data + recording; the UI is stream.html.
+"""serve.py: cli/curses-meter.py, but it /streams instead of drawing. Data + recording; the UI is index.html.
 
-    python3 stream.py                  # serves on :8008, sessions go to ./sessions
+    python3 serve.py                   # serves on :8008, sessions go to sessions/ next to serve.py
     curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
@@ -15,20 +15,21 @@ GET  /stream        Server-Sent Events. Default events are samples:
                     A third, "state", reports the detector's state whenever it changes
                     (and once on connect):  {"state": "IDLE"|"ARM"|"READ", "t": secs}
                     A fourth, "ev", carries each finished detector Event (see
-                    elron2.Event.as_dict) when its READ closes. The last 60 s of them are
+                    elron1115.Event.as_dict) when its READ closes. The last 60 s of them are
                     replayed on connect. Events are never written to recordings.
                     The sample frames are unchanged; clients that don't listen for
                     "state" or "ev" never notice them.
 POST /record/start  start recording to <outdir>/<timestamp>.srt   (idempotent)
 POST /record/stop   stop and write the .srt                       (idempotent)
 
-The .srt matches elron's: one cue per sample, text = uS (4 decimals) or OPEN for
+The .srt matches cli/curses-meter.py's: one cue per sample, text = uS (4 decimals) or OPEN for
 no contact. Cue 0, at a negative timestamp, holds the detector params in effect
 (TOML in the cue text; see elron1115.srt_header) so a session can be reproduced.
 Pick a param profile with --profile (default.elron1115.toml if present); --set
 NAME=VALUE overrides single params on top.
-Samples stream to a .raw.csv first, so a power cut loses nothing: any
-leftover .raw.csv is converted to .srt the next time this starts.
+Samples stream to a .raw.csv first, synced to disk about once a second, so a power
+cut should lose only the last moments. Any leftover .raw.csv is converted to .srt
+the next time this starts. A disk error ends the recording, not the live stream.
 """
 import argparse
 import json
@@ -62,8 +63,8 @@ ap.add_argument("--hz", type=float, default=20.0, help="samples per second (defa
 ap.add_argument("--bus", type=int, default=1, help="I2C bus number (default 1)")
 ap.add_argument("--addr", type=lambda s: int(s, 0), default=ADDR,
                 help="ADS1115 address (default 0x48)")
-ap.add_argument("--outdir", default="sessions",
-                help="where recorded .srt sessions go (default ./sessions)")
+ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessions"),
+                help="where recorded .srt sessions go (default: sessions/ next to serve.py)")
 ap.add_argument("--origin", default="*",
                 help="Access-Control-Allow-Origin value; set to your page's origin to "
                      "stop other web pages from reading the stream or starting recordings")
@@ -105,28 +106,44 @@ def srt_time(ms):
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def sync_dir(path):
+    """Make file creations and renames in this directory durable."""
+    fd = os.open(path or ".", os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def raw_to_srt(raw_path, end_ms=None):
     """'ms,value' raw log -> .srt. Each cue lasts until the next sample; the last
     lasts until end_ms (or one sample period). -> (srt path or None, cue count)."""
     rows, header = [], ""
-    with open(raw_path) as f:
+    with open(raw_path, errors="replace") as f:     # a power cut can leave garbage
         for line in f:
+            if not line.endswith("\n"):                # torn last line
+                continue
             if line.startswith(PARAMS_TAG):
                 header = header_from_raw(line[len(PARAMS_TAG):])
                 continue
-            ms, _, val = line.rstrip("\n").partition(",")
-            if ms.isdigit():                       # skips a torn last line
+            ms, comma, val = line.rstrip("\n").partition(",")
+            if comma and ms.isdecimal():
                 rows.append((int(ms), val or OPEN))
     if not rows:
         return None, 0
     srt_path = raw_path[: -len(".raw.csv")] + ".srt"
     tick = round(1000 / args.hz)
-    with open(srt_path, "w", encoding="utf-8") as out:
+    tmp = srt_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as out:
         out.write(header)                              # cue 0: params, before t=0
         for i, (ms, val) in enumerate(rows):
             end = rows[i + 1][0] if i + 1 < len(rows) else (end_ms or ms + tick)
             end = max(end, ms + 1)
             out.write(f"{i + 1}\n{srt_time(ms)} --> {srt_time(end)}\n{val}\n\n")
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, srt_path)                          # whole .srt or none
+    sync_dir(os.path.dirname(srt_path))                # before anyone deletes the raw log
     return srt_path, len(rows)
 
 
@@ -137,6 +154,38 @@ class Recorder:
         self.active = False
         self.f = None
         self.t0 = 0.0
+        threading.Thread(target=self._syncer, daemon=True).start()
+
+    def _syncer(self):
+        """fsync off the reader thread: a slow SD card must not stall sampling."""
+        while True:
+            time.sleep(1)
+            fd = None
+            try:
+                with self.lock:
+                    if self.active:
+                        self.f.flush()
+                        fd = os.dup(self.f.fileno())
+                if fd is not None:
+                    os.fsync(fd)
+            except OSError as e:
+                print(f"recording sync failed: {e}")
+                self.fail(e)
+            finally:
+                if fd is not None:
+                    os.close(fd)
+
+    def fail(self, e):
+        """Give up on the current recording, leaving its raw log for recovery."""
+        with self.lock:
+            if not self.active:
+                return
+            self.active = False
+            try:
+                self.f.close()
+            except OSError:
+                pass
+        announce({"on": False, "error": str(e)})
 
     def recover(self):
         """Convert orphaned raw logs from a crash; -> list of recovered .srt paths."""
@@ -145,8 +194,12 @@ class Recorder:
             for name in sorted(os.listdir(self.outdir)):
                 if name.endswith(".raw.csv"):
                     raw = os.path.join(self.outdir, name)
-                    path, _ = raw_to_srt(raw)
-                    os.remove(raw)
+                    try:
+                        path, _ = raw_to_srt(raw)
+                        os.remove(raw)
+                    except OSError as e:               # keep it; try again next start
+                        print(f"could not recover {raw}: {e}")
+                        continue
                     if path:
                         done.append(path)
         return done
@@ -170,8 +223,9 @@ class Recorder:
             self.f.write(PARAMS_TAG + json.dumps({"profile": PROFILE, "params": asdict(params)},
                                                  separators=(",", ":")) + "\n")
             self.f.flush()                             # so a crash right now still keeps it
+            os.fsync(self.f.fileno())
+            sync_dir(self.outdir)
             self.t0 = now()
-            self.last_flush = time.monotonic()
             self.active = True
             return True
 
@@ -183,10 +237,13 @@ class Recorder:
             if not self.active:
                 return
             val = "" if g is None else f"{g:.4f}"
-            self.f.write(f"{round((t - self.t0) * 1000)},{val}\n")
-            if time.monotonic() - self.last_flush > 1.0:
-                self.f.flush()
-                self.last_flush = time.monotonic()
+            try:
+                self.f.write(f"{round((t - self.t0) * 1000)},{val}\n")
+                return
+            except OSError as e:
+                error = e
+        print(f"recording write failed: {error}")
+        self.fail(error)
 
     def stop(self):
         """-> None if not recording, else (srt path or None, cue count)."""
@@ -334,8 +391,16 @@ class Handler(BaseHTTPRequestHandler):
                 announce(rec.state())
             body = rec.state()
         elif self.path == "/record/stop":
-            res = rec.stop()
-            if res is None:                            # wasn't recording
+            try:
+                res = rec.stop()
+            except OSError as e:                       # raw log is kept for recovery
+                print(f"could not save recording: {e}")
+                body = {"on": False, "error": str(e)}
+                announce(body)
+                res = False
+            if res is False:
+                pass
+            elif res is None:                            # wasn't recording
                 body = rec.state()
             else:
                 path, n = res

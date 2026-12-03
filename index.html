@@ -1180,7 +1180,9 @@
       recSince = s.since == null ? null : s.since;
       $("rec").classList.toggle("rec-on", recOn);
       recLabel();
-      if (!recOn && "cues" in s) {
+      if (s.error) {
+        showNote("recording failed: " + s.error, "bad");
+      } else if (!recOn && "cues" in s) {
         showNote(s.saved ? `saved ${s.saved} on the Pi (${s.cues} cues)` : "recording empty, nothing saved");
       }
     }
@@ -1297,7 +1299,7 @@
     }
 
     // ── stream ──
-    // stream.py: GET /stream -> SSE frames {"t": secs, "v": volts, "g": uS | null},
+    // serve.py: GET /stream -> SSE frames {"t": secs, "v": volts, "g": uS | null},
     // "rec" events {"on": bool, ...} when recording starts or stops, and "ev" events
     // (one per finished detector Event). The "state" event is not used by the page yet.
     let es = null;

@@ -34,7 +34,7 @@ Use:
     ...
     ev = det.flush()                         # end of data: closes an open READ
 
-Plugging into stream.py (publish() already gets every sample):
+Plugging into serve.py (publish() already gets every sample):
     frame["s"] = det.state                   # state rides along on each frame
     ev = det.feed(frame["t"], frame["g"])
     if ev: announce_event(ev.as_dict())      # e.g. an SSE "ev" event; NOT written to recordings
