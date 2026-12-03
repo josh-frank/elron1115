@@ -19,6 +19,8 @@ die() { echo "error: $*" >&2; exit 1; }
 sudo apt-get update
 sudo apt-get install -y tmux
 
+sudo raspi-config nonint do_i2c 0
+
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 sed -e "s|^User=.*|User=$RUN_USER|" -e "s|/home/pi/elron1115|$DIR|g" "$SRC" > "$TMP"
