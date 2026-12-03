@@ -13,13 +13,17 @@ die() { echo "error: $*" >&2; exit 1; }
 [ "$RUN_USER" != root ] || die "run as your normal user, not root"
 [ -f "$SRC" ] || die "$SRC not found"
 [[ "$DIR" =~ ^[A-Za-z0-9_./-]+$ ]] || die "unsupported characters in path: $DIR"
-[ -f "$DIR/.venv/bin/activate" ] || die "no venv. Create it with:
-  python3 -m venv $DIR/.venv && $DIR/.venv/bin/pip install smbus2"
-
 sudo apt-get update
-sudo apt-get install -y tmux
+sudo apt-get install -y tmux i2c-tools python3-venv
 
+# I2C: enable the interface (0 means "enable") and let the service user access it
 sudo raspi-config nonint do_i2c 0
+sudo usermod -aG i2c "$RUN_USER"
+
+# smbus2, inside the venv the service activates
+[ -x "$DIR/.venv/bin/python" ] || python3 -m venv "$DIR/.venv"
+"$DIR/.venv/bin/python" -m pip install smbus2
+"$DIR/.venv/bin/python" -c 'import smbus2, tomllib' || die "need smbus2 and Python 3.11+"
 
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT

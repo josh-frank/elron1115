@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>elron1115 · analog</title>
+<style>
+  :root { --ink:#14171a; --blue:#b9d3de; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:16px;
+    background:radial-gradient(circle at 50% 30%, #3a4146, #15181a 75%);
+    font-family:"Futura","Century Gothic","Avenir Next",system-ui,sans-serif; color:var(--ink); }
+  .case { width:min(760px,100%); padding:12px; border-radius:26px;
+    background:linear-gradient(160deg,#3b3f42,#0c0d0e 40%,#222527);
+    box-shadow:0 30px 60px #000a, inset 0 1px 1px #fff4; }
+  .plate { position:relative; border-radius:16px; padding:34px 34px 18px;
+    background:linear-gradient(165deg,#d3e6ee,var(--blue) 45%,#9fbecc);
+    box-shadow:inset 0 2px 3px #fff9, inset 0 -3px 8px #0003; }
+  .screw { position:absolute; width:13px; height:13px; border-radius:50%;
+    background:linear-gradient(var(--a,35deg),transparent 43%,#333 44% 56%,transparent 57%),
+      radial-gradient(circle at 35% 30%,#fff,#99a2a8 55%,#566);
+    box-shadow:0 1px 2px #0008; }
+  .bezel { padding:14px; border-radius:20px; background:linear-gradient(170deg,#44484b,#0b0c0d 30%,#1b1d1f);
+    box-shadow:0 8px 16px #0006, inset 0 1px 1px #fff5; }
+  #dial { display:block; width:100%; height:auto; border-radius:9px; }
+  .row { display:flex; justify-content:space-around; align-items:flex-start; margin-top:22px; gap:12px; }
+  .ctl { text-align:center; flex:1; max-width:230px; }
+  .knob { display:block; width:100%; max-width:200px; margin:0 auto; touch-action:none; cursor:grab; outline:none; }
+  .knob:active { cursor:grabbing; }
+  .knob:focus-visible { filter:drop-shadow(0 0 4px #fff); }
+  .name { font-size:13px; font-weight:700; letter-spacing:.28em; margin-top:4px; }
+  .win { display:inline-block; min-width:9.5em; margin-top:6px; padding:3px 8px; border-radius:4px;
+    background:#101214; color:#e9efe9; font:13px ui-monospace,monospace; box-shadow:0 1px 0 #fff8; }
+  .badge { align-self:center; text-align:center; letter-spacing:.2em; font-weight:700; font-size:17px; }
+  .badge small { display:block; font-size:9px; letter-spacing:.32em; margin-top:4px; font-weight:500; }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:16px; padding:0 4px; font-size:11px; letter-spacing:.12em; }
+  .lamp { display:inline-block; width:10px; height:10px; border-radius:50%; background:#533; margin-right:7px; box-shadow:inset 0 0 2px #000; }
+  .lamp.on { background:#ffb43b; box-shadow:0 0 9px #ffb43b; }
+  button { font:inherit; letter-spacing:.12em; color:#eee; background:#16181a; border:0; border-radius:4px; padding:5px 12px; cursor:pointer; }
+  button[aria-pressed="true"] { color:#ffb43b; }
+  @media (max-width:560px) { .plate { padding:28px 12px 26px; } .badge { display:none; } }
+</style>
+</head>
+<body>
+<main class="case"><div class="plate">
+  <i class="screw" style="left:10px;top:10px"></i><i class="screw" style="right:10px;top:10px;--a:110deg"></i>
+  <i class="screw" style="left:10px;bottom:10px;--a:75deg"></i><i class="screw" style="right:10px;bottom:10px;--a:5deg"></i>
+  <div class="bezel"><svg id="dial" viewBox="0 0 600 310" role="img" aria-label="analog meter"></svg></div>
+  <div class="row">
+    <div class="ctl"><svg class="knob" id="tone" viewBox="-70 -70 140 140" tabindex="0" role="slider" aria-label="tone"></svg>
+      <div class="name">TONE</div><div class="win" id="tone-v">—</div></div>
+    <div class="badge">elron1115<small>SKIN CONDUCTANCE</small></div>
+    <div class="ctl"><svg class="knob" id="sens" viewBox="-70 -70 140 140" tabindex="0" role="slider" aria-label="sensitivity"></svg>
+      <div class="name">SENS</div><div class="win" id="sens-v">—</div></div>
+  </div>
+  <div class="foot"><span><i class="lamp" id="lamp"></i><span id="st">CONNECTING</span></span>
+    <span><button id="set" title="center the needle on the current reading">CENTER</button>
+    <button id="demo" aria-pressed="false" title="simulated signal">DEMO</button></span></div>
+</div></main>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch (e) { } };
+const at = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
+const line = (cx, cy, r1, r2, deg, w, c = "#14171a") => {
+  const [x1, y1] = at(cx, cy, r1, deg), [x2, y2] = at(cx, cy, r2, deg);
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
+};
+const arc = (cx, cy, r, a, b, w, c = "#14171a") =>
+  `<path d="M${at(cx, cy, r, a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(cx, cy, r, b)}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+
+// ── dial face ──
+const PX = 300, PY = 330, HALF = 48;
+(() => {
+  let s = `<defs>
+    <radialGradient id="face" cx="50%" cy="75%" r="80%"><stop offset="0" stop-color="#fffdf4"/><stop offset="1" stop-color="#e6e2d2"/></radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".43" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs><rect width="600" height="310" fill="url(#face)"/>`;
+  s += arc(PX, PY, 258, -HALF, HALF, 2) + arc(PX, PY, 238, -HALF, HALF, 7, "#b9c2c4") + arc(PX, PY, 233, -HALF, HALF, 1);
+  for (let i = 0; i <= 50; i++) {
+    const deg = -HALF + i * HALF / 25, major = i % 5 === 0;
+    s += line(PX, PY, 258, major ? 278 : 269, deg, major ? 2.2 : 1);
+    if (major) { const [x, y] = at(PX, PY, 292, deg); s += `<text x="${x}" y="${y}" transform="rotate(${deg} ${x} ${y})" text-anchor="middle" font-size="14" fill="#14171a">${i * 2}</text>`; }
+  }
+  s += line(PX, PY, 216, 233, 0, 2);
+  s += `<text x="300" y="176" text-anchor="middle" font-size="19" font-weight="700" letter-spacing="6" fill="#14171a">RELATIVE</text>
+    <text x="300" y="196" text-anchor="middle" font-size="9" letter-spacing="4" fill="#14171a">CONDUCTANCE →</text>
+    <g id="needle"><path d="M${PX - 2.4} ${PY}L${PX - .6} ${PY - 270}h1.2L${PX + 2.4} ${PY}Z" fill="#0b0c0d"/></g>
+    <path d="M214 310C222 252 378 252 386 310Z" fill="#101214"/>
+    <circle cx="300" cy="292" r="7" fill="#aab2b6"/><path d="M295 289l10 6" stroke="#333" stroke-width="2"/>
+    <rect width="600" height="310" fill="url(#glass)" pointer-events="none"/>`;
+  $("dial").innerHTML = s;
+})();
+
+// ── controls: same meaning as index.html. needle position = (reading - ref) * sens ──
+const SENS_MIN = 0.01, SENS_MAX = 5, REF_MIN = 1e-3, REF_MAX = 1e4;
+let ref = parseFloat(store("ref")) > 0 ? parseFloat(store("ref")) : null;   // shared with index.html
+let sens = clamp(parseFloat(store("mkSens")) || 2, SENS_MIN, SENS_MAX);
+let toneTurn = 0;                                            // degrees, display only
+
+function buildKnob(svg, scaled) {
+  let s = `<defs><radialGradient id="cap-${svg.id}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#5a6064"/><stop offset=".45" stop-color="#1d2022"/><stop offset="1" stop-color="#050606"/></radialGradient></defs>`;
+  if (scaled) {                                              // sensitivity: fixed 270° scale
+    s += arc(0, 0, 57, -135, 135, 1.2);
+    for (let i = 0; i <= 20; i++) s += line(0, 0, 57, i % 5 ? 62 : 66, -135 + i * 13.5, i % 5 ? .8 : 1.8);
+  } else {                                                   // tone: endless, so a full ring
+    for (let i = 0; i < 60; i++) s += line(0, 0, 58, i % 5 ? 61 : 65, i * 6, i % 5 ? .6 : 1.4);
+  }
+  s += `<circle cy="5" r="49" fill="#0005"/><g class="turn"><circle r="49" fill="#0d0f10"/>`;
+  for (let i = 0; i < 48; i++) s += line(0, 0, 41, 49, i * 7.5, 2.6, "#33383b");   // knurling
+  s += `</g><circle r="40" fill="url(#cap-${svg.id})" stroke="#000"/><g class="turn"><line y1="-14" y2="-39" stroke="#f4f1e4" stroke-width="4" stroke-linecap="round"/></g>`;
+  svg.innerHTML = s;
+}
+buildKnob($("tone"), false);
+buildKnob($("sens"), true);
+
+const sensToDeg = v => -135 + 270 * Math.log(v / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN);
+function showControls() {
+  const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g => g.setAttribute("transform", `rotate(${deg})`));
+  turn("tone", toneTurn); turn("sens", sensToDeg(sens));
+  $("tone-v").textContent = ref === null ? "—" : `${ref.toPrecision(4)} µS`;
+  $("sens-v").textContent = `±${(1 / sens).toPrecision(3)} µS`;
+  for (const [id, v] of [["tone", $("tone-v").textContent], ["sens", $("sens-v").textContent]]) $(id).setAttribute("aria-valuetext", v);
+}
+function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
+// d = degrees of knob rotation, clockwise positive
+function twist(id, d) {
+  if (id === "tone") { if (ref === null) return; toneTurn += d; setRef(ref * Math.exp(d * 0.0025)); }
+  else { sens = clamp(sens * Math.exp(d / 270 * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
+}
+for (const id of ["tone", "sens"]) {
+  const el = $(id);
+  let last = null;
+  const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = angle(e); });
+  el.addEventListener("pointermove", e => {
+    if (last === null) return;
+    const a = angle(e), d = ((a - last + 540) % 360) - 180;
+    last = a;
+    twist(id, e.shiftKey ? d / 5 : d);
+  });
+  for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, () => { last = null; });
+  el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4)); }, { passive: false });
+  el.addEventListener("keydown", e => {
+    const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2)); }
+  });
+}
+
+// ── needle physics, ported from meter-needle's Meter.jsx ──
+// The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
+// those units at a fixed 60 Hz step (same feel on any display), then maps to this dial.
+const SPAN = 270, SPRING = 0.0325, DAMPING = 0.925, BOUNCE = 0.6, STEP = 1000 / 60;
+let pos = 0, vel = 0, target = 0;                            // 0 .. SPAN
+function retarget() {
+  const f = smooth === null || ref === null ? 0 : clamp(((smooth - ref) * sens + 1) / 2, 0, 1);
+  const next = f * SPAN;
+  if (next === target) return;
+  target = next;
+  const d = target - pos;
+  vel += d * 0.125 * Math.min(Math.abs(d) * 0.0125, 2);     // bigger changes get a bigger kick
+}
+function physics() {
+  vel = (vel + (target - pos) * SPRING) * DAMPING;
+  pos += vel;
+  if (pos < 0) { pos = 0; vel = Math.abs(vel) * BOUNCE; }           // left peg
+  else if (pos > SPAN) { pos = SPAN; vel = -Math.abs(vel) * BOUNCE; } // right peg
+}
+let then = performance.now(), owed = 0;
+function frame(now) {
+  owed = Math.min(owed + now - then, 250); then = now;
+  for (; owed >= STEP; owed -= STEP) physics();
+  $("needle").setAttribute("transform", `rotate(${(pos / SPAN * 2 - 1) * HALF} ${PX} ${PY})`);
+  requestAnimationFrame(frame);
+}
+
+// ── signal ──
+const SMOOTH_TAU_S = 0.15;
+let smooth = null, lastT = null, es = null, lastRx = 0, demo = false, demoTimer = null, realRef = ref;
+function status(text, on) { $("st").textContent = text; $("lamp").classList.toggle("on", !!on); }
+function sample(t, g, live = true) {
+  lastRx = performance.now();
+  if (g == null) { smooth = lastT = null; status("NO CONTACT"); retarget(); return; }
+  const dt = lastT === null ? 0.05 : Math.max(t - lastT, 0.001);
+  lastT = t;
+  smooth = smooth === null ? g : smooth + (g - smooth) * Math.min(dt / SMOOTH_TAU_S, 1);
+  if (ref === null && live) setRef(g);
+  status(demo ? "SIMULATED" : "LIVE", true);
+  retarget();
+}
+function clearSignal() { smooth = lastT = null; lastRx = 0; retarget(); }
+
+function connect() {
+  clearSignal();
+  const q = new URLSearchParams(location.search).get("pi");
+  let a = q || (/^https?:$/.test(location.protocol) ? location.host : store("pi") || "10.12.194.1:8008");
+  if (!/^https?:\/\//.test(a)) a = "http://" + a;
+  status("CONNECTING");
+  es = new EventSource(a.replace(/\/+$/, "") + "/stream");
+  let live = false;                                          // false while the backlog replays
+  es.onopen = () => { live = false; clearSignal(); };
+  es.onmessage = e => { const d = JSON.parse(e.data); sample(d.t, d.g, live); };
+  es.addEventListener("rec", () => { live = true; if (ref === null && smooth !== null) setRef(smooth); });
+  es.onerror = () => { clearSignal(); status("NO STREAM"); };
+}
+
+function setDemo(on) {
+  demo = on;
+  $("demo").setAttribute("aria-pressed", on);
+  clearInterval(demoTimer);
+  if (es) { es.close(); es = null; }
+  clearSignal();
+  if (!on) { ref = realRef; showControls(); connect(); return; }
+  realRef = ref; ref = 10;                                   // never saved over your tone arm
+  let t = 0, base = 10, fall = 0, next = 2;
+  demoTimer = setInterval(() => {
+    t += 0.05;
+    if (t > next) { fall = t; next = t + 4 + Math.random() * 5; }
+    const u = t - fall, bump = fall ? 0.26 * (u / 0.8) * Math.exp(1 - u / 0.8) : 0;
+    base += (Math.random() - 0.5) * 0.012 + (10 - base) * 0.002;
+    sample(t, base + bump + (Math.random() - 0.5) * 0.008);
+  }, 50);
+  showControls();
+}
+$("demo").onclick = () => setDemo(!demo);
+$("set").onclick = () => { if (smooth !== null) setRef(smooth); };
+setInterval(() => { if (lastRx && performance.now() - lastRx > 2000) { clearSignal(); status("NO DATA"); } }, 500);
+
+showControls();
+requestAnimationFrame(frame);
+new URLSearchParams(location.search).has("demo") ? setDemo(true) : connect();
+</script>
+</body>
+</html>
