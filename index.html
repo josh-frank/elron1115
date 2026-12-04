@@ -114,8 +114,7 @@
       display: block;
       width: 320px;
       height: 150px;
-      margin: 15px 0;
-      /* keeps the 180px footprint of the other dials */
+      margin: 15px 0;          /* keeps the 180px footprint of the other dials */
       background: var(--c000);
       border-radius: 6px;
     }
@@ -474,6 +473,7 @@
           </select>
         </label>
         <label title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> snap</label>
+        <label title="spring, damping and peg bounce on the needle and drums"><input type="checkbox" id="physics"> physics</label>
         <button id="theme" class="btn"></button>
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn">squeeze</button>
@@ -623,10 +623,63 @@
       // convention: resistance falls (conductance rises) = needle goes right/clockwise
       const pos = (smooth - ref) * sensitivity;
       const final = clamp(pos, -1, 1);
-      needle.style.transform = `rotate(${final * NEEDLE_HALF_DEG}deg)`;
-      traceHit(final * NEEDLE_HALF_DEG);
-      ledHit(pos);
+      if (physOn) retarget(final);
+      else showNeedle(final * NEEDLE_HALF_DEG);
+      ledHit(pos);                             // the LEDs never get physics
     }
+    function showNeedle(deg) {
+      needle.style.transform = `rotate(${deg}deg)`;
+      traceHit(deg);
+    }
+
+    // ── needle physics, from mk_v.html (needle and drums only) ──
+    // The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
+    // those units at a fixed 60 Hz step, then maps to this dial or to uS on the drums.
+    const SPAN = 270, SPRING = 13 / 400, DAMPING = 37 / 40, BOUNCE = 2 / 3, STEP = 1000 / 60;
+    let physOn = load("physics", "off", ["off", "on"]) === "on";
+    $("physics").checked = physOn;
+    const arm = { pos: 0, vel: 0, target: 0 };               // needle: 0 .. SPAN
+    const drum = { pos: null, vel: 0, target: null };        // drums: uS, no stops
+    const drumUnits = () => sensitivity * SPAN / 2;          // dial units per uS
+    // a new target gives a kick; bigger changes get a bigger one. k: dial units per unit of m
+    function aim(m, next, k) {
+      if (next === m.target) return;
+      m.target = next;
+      const d = next - m.pos;
+      m.vel += d * 0.125 * Math.min(Math.abs(d * k) * 0.0125, 2);
+    }
+    const settle = (m, x) => { m.pos = m.target = x; m.vel = 0; };
+    function retarget(final) {                               // final: needle position, -1 .. 1
+      const next = (final + 1) / 2 * SPAN;
+      // replayed backlog and hidden tabs jump straight there, so kicks can't pile up
+      if (!live || document.hidden) {
+        settle(arm, next);
+        settle(drum, smooth);
+        showNeedle(final * NEEDLE_HALF_DEG);
+        return;
+      }
+      aim(arm, next, 1);
+      if (drum.pos === null) settle(drum, smooth);
+      else aim(drum, smooth, drumUnits());
+    }
+    function spring(m) {
+      m.vel = (m.vel + (m.target - m.pos) * SPRING) * DAMPING;
+      m.pos += m.vel;
+    }
+    let physThen = performance.now(), owed = 0;
+    function runPhysics(now) {
+      owed = Math.min(owed + Math.max(now - physThen, 0), 250);
+      physThen = now;
+      if (!physOn || smooth === null || ref === null) { owed = 0; return; }
+      for (; owed >= STEP; owed -= STEP) {
+        spring(arm);
+        if (arm.pos < 0) { arm.pos = 0; arm.vel = Math.abs(arm.vel) * BOUNCE; }                 // left peg
+        else if (arm.pos > SPAN) { arm.pos = SPAN; arm.vel = -Math.abs(arm.vel) * BOUNCE; }     // right peg
+        if (drum.pos !== null) spring(drum);
+      }
+      showNeedle((arm.pos / SPAN * 2 - 1) * NEEDLE_HALF_DEG);
+    }
+    function resetPhysics() { settle(arm, 0); settle(drum, null); }
 
     // ── tone arm (manual; the only thing that ever moves `ref`) ──
     // Controls: number field (type a value), -/+ (fine) and --/++ (fast) buttons, hold to
@@ -848,8 +901,8 @@
 
     function paintWedge() {
       let d = "";
-      if (disp === "needle-fill" && smooth !== null && ref !== null) {
-        const deg = clamp((smooth - ref) * sensitivity, -1, 1) * NEEDLE_HALF_DEG;
+      if (disp === "needle-fill" && traceDeg !== null) {
+        const deg = traceDeg;
         const at = a => {
           const r = a * Math.PI / 180;
           return `${(161 + 126 * Math.sin(r)).toFixed(2)} ${(160 - 126 * Math.cos(r)).toFixed(2)}`;
@@ -942,8 +995,9 @@
       drumCtx.textAlign = "center";
       if (smooth !== null && ref !== null) {
         const ppu = DW / 2 * sensitivity, lo = ref - 1 / sensitivity, hi = ref + 1 / sensitivity;
-        drumLane(0, true, ppu, smooth, lo, hi);
-        drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, smooth, lo, hi);
+        const v = physOn && drum.pos !== null ? drum.pos : smooth;
+        drumLane(0, true, ppu, v, lo, hi);
+        drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, v, lo, hi);
       }
       drumCtx.fillStyle = drumShade();
       drumCtx.fillRect(0, 0, DW, DH);
@@ -985,7 +1039,7 @@
 
     function showVal(uS) {                   // an absolute reading in the chosen unit
       if (uS == null) return "—";
-      if (units === "h") return hubOf(uS).toFixed(2) + " hub";
+      if (units === "h") return hubOf(uS).toFixed(3) + " hub";
       if (units === "r") return uS > 0 ? fmtR(1e6 / uS) : "∞ Ω";
       return fmtC(uS);
     }
@@ -1098,6 +1152,16 @@
       renderScales();
     }
 
+    $("physics").onchange = e => {
+      physOn = e.target.checked;
+      save("physics", physOn ? "on" : "off");
+      if (physOn && smooth !== null && ref !== null) {        // start from where things are
+        settle(arm, (clamp((smooth - ref) * sensitivity, -1, 1) + 1) / 2 * SPAN);
+        settle(drum, smooth);
+      }
+      placeNeedle();
+    };
+
     $("snap").onchange = e => {
       snap = e.target.checked;
       save("snap", snap ? "on" : "off");
@@ -1186,6 +1250,7 @@
       requestAnimationFrame(frame);
       const k = Math.exp(-((nowMs - lastPaint) / 1000) / LED_TRAIL_S);
       lastPaint = nowMs;
+      runPhysics(nowMs);
       for (let i = 0; i < NSEG; i++) ledBr[i] *= k;
       paintLeds();
       paintWedge();
@@ -1363,6 +1428,7 @@
       sweeps = [];
       traceDeg = null;
       shadowDeg = null;
+      resetPhysics();
       needle.style.transform = "";   // back to the CSS rest position
       render();
     }
