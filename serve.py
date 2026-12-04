@@ -5,6 +5,7 @@
     curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
+GET  /mkv           the vintage Mark V GUI (mk_v.html next to this script), likewise
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null}
                     (g is null when out of range / no contact). New clients get the
@@ -77,6 +78,7 @@ except (ValueError, FileNotFoundError) as e:
 PROFILE = profile_label(args.profile)
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+MKV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mk_v.html")
 T0 = time.monotonic()
 
 
@@ -365,18 +367,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/stream":
             self.stream()
         elif path in ("/", "/index.html"):
-            self.gui()
+            self.gui(GUI_PATH)
+        elif path == "/mkv":
+            self.gui(MKV_PATH)
         else:
             self.send_error(404)
 
-    def gui(self):
-        """Serve index.html from next to this script. Read on every request, so
+    def gui(self, file_path):
+        """Serve a GUI page from next to this script. Read on every request, so
         editing it on the Pi shows up on refresh without restarting anything."""
         try:
-            with open(GUI_PATH, "rb") as f:
+            with open(file_path, "rb") as f:
                 data = f.read()
         except OSError:
-            self.send_error(404, "index.html not found next to serve.py")
+            self.send_error(404, f"{os.path.basename(file_path)} not found next to serve.py")
             return
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -459,6 +463,7 @@ srv = ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
 print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
 print(f"gui        -> http://{args.host}:{args.port}/")
+print(f"mark v gui -> http://{args.host}:{args.port}/mkv")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
 print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
 try:
