@@ -69,6 +69,8 @@ ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath
 ap.add_argument("--origin", default="*",
                 help="Access-Control-Allow-Origin value; set to your page's origin to "
                      "stop other web pages from reading the stream or starting recordings")
+ap.add_argument("--no-record", action="store_true",
+                help="don't start recording automatically at launch (default: record from startup)")
 add_profile_args(ap)
 args = ap.parse_args()
 try:
@@ -459,6 +461,9 @@ class Handler(BaseHTTPRequestHandler):
 for p in rec.recover():
     print(f"recovered unfinished session -> {p}")
 threading.Thread(target=reader, daemon=True).start()
+if not args.no_record:
+    rec.start()                                        # record from launch; stop it from the GUI
+    print("recording started automatically (--no-record to disable)")
 srv = ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
 print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")

@@ -143,7 +143,7 @@
 
     .badge {
       text-align: center;
-      letter-spacing: .2em;
+      letter-spacing: .16em;
       font-weight: 700;
       font-size: 17px;
     }
@@ -394,9 +394,10 @@
           s += tick(deg, t);
           if (t === "major" && i >= 20 && i <= 120) s += num(deg, i / 20);   // the original numbers 1-6 only
         }
-        for (const [mark, label] of [[2, "5k"], [3, "12.5k"]]) {  // the Mark V's two calibration resistors, in ohms
-          const deg = toneToDeg(mark), [dx, dy] = at(0, 0, R, deg), [tx, ty] = at(0, 0, R - u(.75 * F + 2), deg);
-          s += `<circle cx="${dx}" cy="${dy}" r="${u(.26 * F)}" fill="#14171a"/><text x="${tx}" y="${ty}" font-size="${u(Math.max(9, .6 * F))}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171a">${label}</text>`;
+        // ohm value printed inside the scale at each numbered position 1-6 (the Mark V's calibration resistors)
+        for (const [mark, label] of [[1, "228Ω"], [2, "5kΩ"], [3, "12.5kΩ"], [4, "26kΩ"], [5, "57.5kΩ"], [6, "215kΩ"]]) {
+          const [tx, ty] = at(0, 0, R - u(1.2 * F + 2), toneToDeg(mark));
+          s += `<text x="${tx}" y="${ty}" font-size="${u(Math.max(9, .6 * F))}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14171a">${label}</text>`;
         }
       } else if (boost) {                                        // three detents: 32  64  128
         s += arc(0, 0, R, BOOST_DEG[0], BOOST_DEG[2], u(1.4));
