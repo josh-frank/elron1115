@@ -113,8 +113,8 @@
     #drums {
       display: block;
       width: 320px;
-      height: 150px;
-      margin: 15px 0;          /* keeps the 180px footprint of the other dials */
+      height: 112px;
+      margin: 34px 0;          /* keeps the 180px footprint of the other dials */
       background: var(--c000);
       border-radius: 6px;
     }
@@ -282,15 +282,6 @@
       color: var(--cc44);
     }
 
-    #note {
-      color: var(--c8c8);
-      min-height: 1.5em;
-    }
-
-    #note.bad {
-      color: var(--cc44);
-    }
-
     #readout {
       font-size: xx-large;
       font-weight: bold;
@@ -320,12 +311,23 @@
       margin: 12px auto;
     }
 
-    /* ── event toast ── */
-    #toast {
+    /* ── toasts: detector reads and page messages, stacked ── */
+    #toasts {
       position: fixed;
       bottom: 32px;
-      left: 50%;
-      transform: translateX(-50%) translateY(80px);
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .toast {
+      max-width: calc(100vw - 32px);
+      box-sizing: border-box;
       background: var(--c1a1a1a);
       border: 1px solid var(--c333);
       border-radius: 6px;
@@ -333,33 +335,39 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      white-space: nowrap;
-      opacity: 0;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-      pointer-events: none;
-      z-index: 100;
-    }
-
-    #toast.visible {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
       pointer-events: auto;
+      animation: toast-in 0.2s ease;
     }
 
-    #toast-label {
+    @keyframes toast-in {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+    }
+
+    .toast-label {
       color: var(--cddd);
     }
 
-    #toast-meta {
+    .toast-meta {
       color: var(--c888);
       font-size: 0.85em;
     }
 
-    #toast.rebound #toast-label {
+    .toast.rebound .toast-label {
       color: var(--c888);
     }
 
-    #toast-dismiss {
+    .toast.note .toast-label {
+      color: var(--c8c8);
+    }
+
+    .toast.bad .toast-label {
+      color: var(--cc44);
+    }
+
+    .toast-dismiss {
       color: var(--c444);
       background: none;
       border: none;
@@ -369,7 +377,7 @@
       padding: 0 0 0 4px;
     }
 
-    #toast-dismiss:hover {
+    .toast-dismiss:hover {
       color: var(--c888);
     }
   </style>
@@ -405,7 +413,7 @@
           <div id="leds"></div>
           <svg id="led-scale" class="scale" width="320" height="180"></svg>
         </div>
-        <canvas id="drums" width="320" height="150" hidden></canvas>
+        <canvas id="drums" width="320" height="112" hidden></canvas>
       </div>
 
       <div id="readout"><span id="us">—</span></div>
@@ -443,7 +451,6 @@
       </div>
 
       <div id="st">connecting</div>
-      <div id="note"></div>
 
       <div id="menus">
         <label>display
@@ -493,11 +500,7 @@
 
   </main>
 
-  <div id="toast">
-    <span id="toast-label"></span>
-    <span id="toast-meta"></span>
-    <button id="toast-dismiss" title="dismiss">×</button>
-  </div>
+  <div id="toasts" role="status"></div>
 
   <script>
     const $ = id => document.getElementById(id);
@@ -926,7 +929,7 @@
     // Ticks are spaced in conductance whatever the Units menu says.
     const DRUM_FINE = 10;                 // keep it a power of ten so the ticks stay aligned
     const DRUM_MIN_PX = 7;                // closest the short ticks may get
-    const DW = 320, DRUM_LANE_H = 90, FINE_LANE_H = 60, DH = DRUM_LANE_H + FINE_LANE_H;
+    const DW = 320, DRUM_LANE_H = 90, FINE_LANE_H = 22, DH = DRUM_LANE_H + FINE_LANE_H;
     const DPR = window.devicePixelRatio || 1;
     const drumCv = $("drums"), drumCtx = drumCv.getContext("2d");
     drumCv.width = DW * DPR;
@@ -1264,14 +1267,37 @@
     // ── recording (the Pi does the recording; this just asks it to) ──
     let base = "";               // http://host:port of the stream server
     let recOn = false, recSince = null;
-    let noteTimer = null;
 
-    function showNote(text, cls) {
-      $("note").textContent = text;
-      $("note").className = cls || "";
-      clearTimeout(noteTimer);
-      noteTimer = setTimeout(() => { $("note").textContent = ""; }, 10000);
+    // one toast of each kind at a time: a new one replaces the old
+    const toasts = {};                       // kind -> { el, timer }
+    function hideToast(kind) {
+      const t = toasts[kind];
+      if (!t) return;
+      clearTimeout(t.timer);
+      t.el.remove();
+      delete toasts[kind];
     }
+    function popToast(kind, ms, cls, label, meta) {
+      hideToast(kind);
+      const el = document.createElement("div");
+      el.className = "toast " + cls;
+      const add = (tag, c, text) => {
+        const x = document.createElement(tag);
+        x.className = c;
+        x.textContent = text;
+        el.appendChild(x);
+        return x;
+      };
+      add("span", "toast-label", label);
+      if (meta) add("span", "toast-meta", meta);
+      const btn = add("button", "toast-dismiss", "×");
+      btn.title = "dismiss";
+      btn.onclick = () => hideToast(kind);
+      $("toasts").appendChild(el);
+      toasts[kind] = { el, timer: setTimeout(() => hideToast(kind), ms) };
+    }
+    const NOTE_MS = 10000;
+    const showNote = (text, cls) => popToast("note", NOTE_MS, "note " + (cls || ""), text);
 
     function recLabel() {
       if (!recOn) { $("rec").textContent = "● rec"; return; }
@@ -1378,7 +1404,6 @@
     // Detector events arrive as "ev" SSE events when a READ closes. On connect the
     // server replays recent ones; those get a mark but no toast (they're old news).
     const TOAST_MS = 5000;
-    let toastTimer = null;
     const toR = p => p <= -100 ? Infinity : (1 / (1 + p / 100) - 1) * 100;   // % in G -> % in R
     const rateStr = r => !isFinite(r) ? "∞" : Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : String(Math.round(Math.abs(r)));
 
@@ -1386,16 +1411,10 @@
       const inR = resLike();                         // follow the Units menu
       const amp = inR ? toR(ev.amp_pct) : ev.amp_pct;
       const rate = inR ? toR(ev.direction * ev.rate_pct_s) : ev.direction * ev.rate_pct_s;
-      $("toast-label").textContent = `${amp > 0 ? "▲" : "▼"} ${pctStr(amp)}`;
-      $("toast-meta").textContent =
-        `${ev.duration.toFixed(1)} s · ${rateStr(rate)} %/s` + (ev.rebound ? " · rebound" : "");
-      $("toast").classList.toggle("rebound", ev.rebound);
-      $("toast").classList.toggle("visible", true);
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(hideToast, TOAST_MS);
+      popToast("read", TOAST_MS, ev.rebound ? "rebound" : "",
+        `${amp > 0 ? "▲" : "▼"} ${pctStr(amp)}`,
+        `${ev.duration.toFixed(1)} s · ${rateStr(rate)} %/s` + (ev.rebound ? " · rebound" : ""));
     }
-    function hideToast() { $("toast").classList.toggle("visible", false); }
-    $("toast-dismiss").onclick = () => { clearTimeout(toastTimer); hideToast(); };
 
     function onEvent(ev) {
       marks.push({ t: ev.t_start * 1000, rebound: ev.rebound });
