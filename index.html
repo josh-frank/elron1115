@@ -468,6 +468,7 @@
             <option value="u">µS</option>
             <option value="n">nS</option>
             <option value="r">Ω</option>
+            <option value="h">hub</option>
           </select>
         </label>
         <label title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> snap</label>
@@ -509,7 +510,7 @@
     }
     function save(k, v) { try { localStorage[k] = v; } catch (e) { } }
 
-    let units = load("units", "u", ["u", "n", "r"]);          // µS | nS | resistance
+    let units = load("units", "u", ["u", "n", "r", "h"]);     // µS | nS | resistance | hub
     let disp = load("disp", "needle", ["needle", "needle-glow", "needle-fill", "needle-shadow", "glow", "fill", "drums"]);
     let scale = load("scale", "off", ["off", "abs", "pct"]);  // tick labels: none | absolute | % from center
     $("scale").value = scale;
@@ -633,14 +634,32 @@
     let ref = (() => {                                        // survives reloads and reconnects
       try { const v = parseFloat(localStorage.ref); return v > 0 ? v : null; } catch (e) { return null; }
     })();
-    const dir = () => units === "r" ? -1 : 1;
+    // The Hubbard (hub): the tone arm setting of a Mark V, as a unit of resistance. Hubbard's own two
+    // points are TA 2 = 5,000 Ω and TA 3 = 12,500 Ω (the M and F marks on the dial). The Mark V's circuit
+    // gives the whole law:   hub = 0.941 + 5.559 · R / (R + 21,250)     (R in ohms)
+    // which passes through both points and puts 4 at 26,002 Ω, 1 at 228 Ω, 5 at 57.5 kΩ, 6 at 215 kΩ.
+    // 0.941 would be a dead short and 6.5 an open circuit; below 1 and above 6 is off the printed dial, so
+    // the tone arm controls stop there (a reading out past them still shows, it just isn't on the dial).
+    // A higher hub is a higher resistance, i.e. a LOWER conductance, so "up" runs the other way in uS.
+    const HUB_0 = 0.941, HUB_SPAN = 5.559, HUB_R = 21250, HUB_LO = 1, HUB_HI = 6;
+    const hubOf = g => { if (!(g > 0)) return HUB_0 + HUB_SPAN; const R = 1e6 / g; return HUB_0 + HUB_SPAN * R / (R + HUB_R); };
+    const hubRawToG = h => 1e6 / (HUB_R * (h - HUB_0) / (HUB_0 + HUB_SPAN - h));
+    const hubToG = h => hubRawToG(clamp(h, HUB_LO, HUB_HI));
+    // keep a step from carrying the tone arm further off the dial than it already is
+    const hubLimit = g => {
+      if (units !== "h") return g;
+      const h0 = hubOf(ref), h = hubOf(g), lo = Math.min(HUB_LO, h0), hi = Math.max(HUB_HI, h0);
+      return h < lo || h > hi ? hubRawToG(clamp(h, lo, hi)) : g;
+    };
+    const resLike = () => units === "r" || units === "h";     // units where "up" means lower conductance
+    const dir = () => resLike() ? -1 : 1;
 
     // the field shows the tone arm in uS, nS or kOhm
-    const taValue = g => units === "r" ? 1e3 / g : units === "n" ? g * 1000 : g;
-    const taToG = v => units === "r" ? 1e3 / v : units === "n" ? v / 1000 : v;
+    const taValue = g => units === "h" ? hubOf(g) : units === "r" ? 1e3 / g : units === "n" ? g * 1000 : g;
+    const taToG = v => units === "h" ? hubToG(v) : units === "r" ? 1e3 / v : units === "n" ? v / 1000 : v;
     function syncTa() {
-      $("ta-unit").textContent = units === "r" ? "kΩ" : units === "n" ? "nS" : "µS";
-      if (document.activeElement !== $("ta")) $("ta").value = ref === null ? "" : +taValue(ref).toPrecision(5);
+      $("ta-unit").textContent = units === "h" ? "hub" : units === "r" ? "kΩ" : units === "n" ? "nS" : "µS";
+      if (document.activeElement !== $("ta")) $("ta").value = ref === null ? "" : units === "h" ? +hubOf(ref).toFixed(3) : +taValue(ref).toPrecision(5);
     }
     function setRef(x) {
       ref = clamp(x, REF_MIN, REF_MAX);
@@ -657,11 +676,11 @@
         snapCarry += grids;
         const n = Math.trunc(snapCarry);
         snapCarry -= n;
-        if (n) setRef(ref + dir() * n * SNAP_GRID);
+        if (n) setRef(hubLimit(ref + dir() * n * SNAP_GRID));
         return;
       }
       const f = 1 + pct / 100;
-      setRef(dir() > 0 ? ref * f : ref / f);
+      setRef(hubLimit(dir() > 0 ? ref * f : ref / f));
     }
     $("ta").onchange = e => {
       const v = parseFloat(e.target.value);
@@ -869,10 +888,11 @@
     function tickText(v, step) {             // v: uS; step: uS between numbered ticks
       if (scale === "off") return "";
       if (scale === "pct") {
-        if (ref === null || (units === "r" && v <= 0)) return "";
-        const p = (units === "r" ? ref / v - 1 : v / ref - 1) * 100;
+        if (ref === null || (resLike() && v <= 0)) return "";
+        const p = (resLike() ? ref / v - 1 : v / ref - 1) * 100;
         return fmtPct(p, step / ref * 100);
       }
+      if (units === "h") return hubOf(v).toFixed(2);
       if (units === "r") return v > 0 ? fmtR(1e6 / v) : "";
       const x = +(units === "n" ? v * 1000 : v).toFixed(6);
       return (x < 0 ? MINUS : "") + Math.abs(x);
@@ -936,6 +956,7 @@
     // "r" shows resistance = 1/conductance. 1 nS = 1 GΩ, 1 µS = 1 MΩ. Resistance
     // falls as conductance rises, so it is not symmetric: Sensitivity is shown
     // as two separate changes (right end / left end) rather than a single ±.
+    // "h" shows the Hubbard: the tone arm setting that would center the needle on that reading.
     $("units").onchange = e => { units = e.target.value; save("units", units); render(); };
 
     function fmtG(x) {                       // uS number, curses-style precision
@@ -954,6 +975,7 @@
 
     function showVal(uS) {                   // an absolute reading in the chosen unit
       if (uS == null) return "—";
+      if (units === "h") return hubOf(uS).toFixed(2) + " hub";
       if (units === "r") return uS > 0 ? fmtR(1e6 / uS) : "∞ Ω";
       return fmtC(uS);
     }
@@ -977,7 +999,7 @@
     function endPct(pos) {
       if (ref == null || ref <= 0) return null;
       const dev = pos / sensitivity;                           // uS from the tone arm
-      if (units === "r") {
+      if (resLike()) {
         const g = ref + dev;
         return g <= 0 ? Infinity : (ref / g - 1) * 100;        // resistance % change
       }
@@ -994,14 +1016,18 @@
 
     function scaleLabels() {                 // -> { text: one per tick, caption }
       const pos = Array.from({ length: TICKS + 1 }, (_, i) => 2 * i / TICKS - 1);
-      const caption = scale === "pct" ? (units === "r" ? "% Δ resistance" : "% Δ conductance")
-        : units === "r" ? "Ω" : units === "n" ? "nS" : "µS";
+      const caption = scale === "pct" ? (resLike() ? "% Δ resistance" : "% Δ conductance")
+        : units === "h" ? "hub" : units === "r" ? "Ω" : units === "n" ? "nS" : "µS";
       if (ref === null) return { text: pos.map(() => "—"), caption };
       const g = pos.map(p => ref + p / sensitivity);          // uS at each tick
       if (scale === "pct") {
         const p = pos.map((_, i) => endPct(pos[i]));
         const step = 100 / (ref * sensitivity * TICKS / 2);
         return { text: p.map(x => isFinite(x) ? fmtPct(x, step) : "∞"), caption };
+      }
+      if (units === "h") {                   // the dial's own numbers, as many decimals as keep the ticks apart
+        const t = d => g.map(v => hubOf(v).toFixed(d));
+        return { text: t([2, 3, 4].find(d => new Set(t(d)).size === g.length) ?? 4), caption };
       }
       if (units === "r") {                   // one shared prefix, shown in the caption
         const mid = 1e6 / ref;
@@ -1050,7 +1076,10 @@
       syncTa();
 
       const half = 1 / sensitivity;                            // uS from center to dial end
-      if (units === "r") {
+      if (units === "h") {                                     // change in hub at the right end / left end
+        const dH = d => { const x = hubOf(ref + d) - hubOf(ref); return signed(x, Math.abs(x).toFixed(2)); };
+        $("sens-v").textContent = ref != null && ref > 0 ? `${dH(half)} / ${dH(-half)} hub` : "—";
+      } else if (units === "r") {
         const ok = ref != null && ref > 0;
         $("sens-v").textContent = ok ? `${showDR(dR(half))} / ${showDR(dR(-half))}` : "—";
       } else {
@@ -1279,7 +1308,7 @@
     const rateStr = r => !isFinite(r) ? "∞" : Math.abs(r) < 10 ? Math.abs(r).toFixed(1) : String(Math.round(Math.abs(r)));
 
     function showToast(ev) {
-      const inR = units === "r";                         // follow the Units menu
+      const inR = resLike();                         // follow the Units menu
       const amp = inR ? toR(ev.amp_pct) : ev.amp_pct;
       const rate = inR ? toR(ev.direction * ev.rate_pct_s) : ev.direction * ev.rate_pct_s;
       $("toast-label").textContent = `${amp > 0 ? "▲" : "▼"} ${pctStr(amp)}`;
