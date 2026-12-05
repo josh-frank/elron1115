@@ -381,6 +381,13 @@
       const wid = { major: Math.max(1.7, .115 * F), mid: Math.max(1.25, .08 * F), minor: 1, micro: .7 };
       const tick = (deg, t) => line(0, 0, R, R + u(len[t]), deg, u(wid[t]));
       const num = (deg, txt) => numeral(R + u(len.major + .61 * F), deg, txt, u(F));
+      // boost: ticks point IN from the arc and the numerals sit outside it, so the two never meet. A numeral is pushed out
+      // by half its own extent along the radius (wide "32" / "128" at the ends, short "64" at the top).
+      const tickBoost = deg => line(0, 0, R, R - u(len.major), deg, u(wid.major));
+      const numBoost = (deg, txt) => {
+        const a = deg * Math.PI / 180, sz = u(F), w = .62 * sz * String(txt).length, h = .72 * sz;
+        return numeral(R + 3 + (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * h) / 2, deg, txt, sz);
+      };
       let s = `<defs>
         <radialGradient id="bk-${id}" cx="38%" cy="28%" r="90%"><stop offset="0" stop-color="#47433c"/><stop offset=".45" stop-color="#1c1b19"/><stop offset="1" stop-color="#060606"/></radialGradient>
         <radialGradient id="gl-${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -401,7 +408,7 @@
         }
       } else if (boost) {                                        // three detents: 32  64  128
         s += arc(0, 0, R, BOOST_DEG[0], BOOST_DEG[2], u(1.4));
-        BOOST.forEach((b, i) => { s += tick(BOOST_DEG[i], "major") + num(BOOST_DEG[i], b); });
+        BOOST.forEach((b, i) => { s += tickBoost(BOOST_DEG[i]) + numBoost(BOOST_DEG[i], b); });
       } else {                                                   // 1 2 4 8 16 32, with ticks at 1.25 / 1.5 / 1.75 of each
         s += arc(0, 0, R, -SWEEP / 2, SWEEP / 2, u(1.4));
         const octDeg = n => -SWEEP / 2 + SWEEP * Math.log2(n) / 5;

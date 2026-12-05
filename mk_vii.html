@@ -183,11 +183,6 @@
       font-weight: 400;
     }
 
-    .mid {
-      justify-self: end;
-      padding-right: 18%;
-    }
-
 
     /* ── Segment LCDs: red on black, set into the panel behind a moulded bevel ──
        .lcd is the bevel and the size container; .win is the recessed glass. Font sizes are in cqw (a share of the
@@ -390,18 +385,22 @@
       filter: drop-shadow(0 0 .3em #ff2a1ccc);
     }
 
+    /* the signal lamp: a small pilot light in a ring, parked just right of the readout (the .rdbox it sits in is relative) */
     .lamp {
-      display: inline-block;
+      position: absolute;
+      left: calc(100% + 18px);
+      top: 50%;
       width: 10px;
       height: 10px;
+      margin-top: -5px;
       border-radius: 50%;
       background: #3c3012;
-      box-shadow: inset 0 0 2px #000;
+      box-shadow: inset 0 0 2px #000, 0 0 0 2px #0b0b0c, 0 0 0 3px #d6b25e55;
     }
 
     .lamp.on {
       background: #ffc34a;
-      box-shadow: 0 0 9px #ffb43b;
+      box-shadow: 0 0 9px #ffb43b, 0 0 0 2px #0b0b0c, 0 0 0 3px #d6b25e88;
     }
 
     button {
@@ -478,10 +477,12 @@
         display: none;
       }
 
-      .mid {
-        grid-column: 2;
-        padding-right: 0;
+      .boostbox {
+        grid-column: 1 / -1;
         justify-self: center;
+        /* alone in the row on a phone: centre it */
+        width: min(100%, 170px);
+        /* ...and no wider than the knob, or the knob sits at its left edge */
       }
     }
   </style>
@@ -521,6 +522,7 @@
                 <span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
                   aria-hidden="true"></span></span><span class="sr"></span></output>
             <button class="lcd-hit" id="rd-mode" type="button"></button>
+            <i class="lamp" id="lamp" role="img" aria-label="signal: connecting" title="connecting"></i>
           </div>
         </div>
       </div>
@@ -528,8 +530,6 @@
         <div class="boostbox"><svg class="knob" id="boost" viewBox="-82 -82 164 164" tabindex="0" role="slider"
             aria-label="sensitivity boost" aria-valuemin="32" aria-valuemax="128" aria-valuenow="64"></svg></div>
         <div class="badge">ELECTROPSYCHOMETER<small>QUANTUM MARK 7V</small></div>
-        <div class="mid"><i class="lamp" id="lamp" role="img" aria-label="signal: connecting" title="connecting"></i>
-        </div>
       </div>
     </main>
   </div>
@@ -659,8 +659,13 @@
         const a = deg * Math.PI / 180, w = .9 * nz * String(txt).length, h = .72 * nz;
         return numeral(edge - (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * h) / 2, deg, txt, nz, INK);
       };
-      const tickOut = (deg, t) => line(0, 0, R, R + u(len[t]), deg, u(wid[t]), INK);   // boost keeps its labels outside
-      const numOut = (deg, txt) => numeral(R + u(len.major + .61 * F), deg, txt, u(F), INK);
+      // boost: ticks point IN from the arc and the numerals sit outside it, so the two never meet. A numeral is pushed out
+      // by half its own extent along the radius (wide "32" / "128" at the ends, short "64" at the top).
+      const tickBoost = deg => line(0, 0, R, R - u(len.major), deg, u(wid.major), INK);
+      const numBoost = (deg, txt) => {
+        const a = deg * Math.PI / 180, sz = u(F), w = .9 * sz * String(txt).length, h = .72 * sz;
+        return numeral(R + 3 + (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * h) / 2, deg, txt, sz, INK);
+      };
       const L = RK - 5;                                          // pointer tip: reaches the inner ends of the finest ticks
       const P = tone
         ? `M0 ${-L}L2.6 ${-(L - 7.5)}L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14L-2.6 ${-(L - 7.5)}Z`
@@ -681,7 +686,7 @@
         }
       } else if (boost) {                                        // three detents: 32  64  128
         s += arc(0, 0, R, BOOST_DEG[0], BOOST_DEG[2], u(1.4), INK);
-        BOOST.forEach((b, i) => { s += tickOut(BOOST_DEG[i], "major") + numOut(BOOST_DEG[i], b); });
+        BOOST.forEach((b, i) => { s += tickBoost(BOOST_DEG[i]) + numBoost(BOOST_DEG[i], b); });
       } else {                                                   // 1 2 4 8 16 32, with ticks at 1.25 / 1.5 / 1.75 of each
         s += arc(0, 0, RK, -SWEEP / 2, SWEEP / 2, u(1.4), INK);
         const octDeg = n => -SWEEP / 2 + SWEEP * Math.log2(n) / 5;
