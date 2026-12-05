@@ -5,7 +5,7 @@
     curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
-GET  /mkv           the vintage Mark V GUI (mk_v.html next to this script), likewise
+GET  /mkv           the vintage Mark V GUI (mkv.html next to this script), likewise
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null}
                     (g is null when out of range / no contact). New clients get the
@@ -80,7 +80,7 @@ except (ValueError, FileNotFoundError) as e:
 PROFILE = profile_label(args.profile)
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-MKV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mk_v.html")
+MKV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage/mkv.html")
 T0 = time.monotonic()
 
 
