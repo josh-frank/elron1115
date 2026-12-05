@@ -195,6 +195,7 @@
        .ghost is the unlit segments, .lit is what is shown, right-aligned into the same cells like a real LCD.
        To show something:  lcd("lcd-ta", "2.35")   (see lcd() in the script; writing .lit.textContent also works) */
     .lcd {
+      position: relative;
       display: block;
       container-type: inline-size;
       padding: 6px;
@@ -274,26 +275,119 @@
       background: linear-gradient(158deg, #ffffff26 0%, #ffffff08 34%, #ffffff00 35%);
     }
 
-    .lcd-ta {
+    .tabox {
       position: absolute;
       right: -3%;
-      top: 21%;
+      top: 19%;
       width: 31%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .lcd-ta {
+      width: 100%;
     }
 
     .lcd-ta .win {
-      aspect-ratio: 100 / 50;
-      font-size: 38cqw;
+      aspect-ratio: 100 / 42;
+      font-size: 30cqw;
     }
 
-    .lcd-rd {
+    /* the TA RESET push-button under the counter, like the real unit's */
+    .pb {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 36% 28%, #4a463f, #1a1917 50%, #050505);
+      box-shadow: 0 0 0 2px #0b0b0c, 0 0 0 3px #d6b25e88, 0 2px 4px #000a, inset 0 1px 1px #fff3;
+      cursor: pointer;
+    }
+
+    .pb:active {
+      transform: translateY(1px);
+      box-shadow: 0 0 0 2px #0b0b0c, 0 0 0 3px #d6b25e88, 0 1px 2px #000a, inset 0 1px 3px #000;
+    }
+
+    .pb:focus-visible,
+    .lcd-hit:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 3px;
+    }
+
+    .pbl {
+      font-size: 6.5px;
+      line-height: 1.35;
+      letter-spacing: .14em;
+      text-align: center;
+      color: var(--gold);
+    }
+
+    /* the readout and the transparent button over it that steps through its readings */
+    .rdbox {
+      position: relative;
       width: 52%;
       margin-left: 5%;
     }
 
+    .lcd-hit {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      padding: 0;
+      border-radius: 7px;
+      background: none;
+      cursor: pointer;
+    }
+
     .lcd-rd .win {
-      aspect-ratio: 100 / 23;
+      aspect-ratio: 100 / 30;
+      padding-top: 6cqw;
+      /* room above the digits for the unit labels */
       font-size: 16cqw;
+    }
+
+    /* unit / mode labels, printed on the glass like a real LCD's fixed segments: dim until the reading uses them */
+    .lcd .ann {
+      position: absolute;
+      top: 3.4cqw;
+      left: 5cqw;
+      right: 5cqw;
+      display: flex;
+      justify-content: space-between;
+      font: 3.4cqw/1 "Michroma", sans-serif;
+      letter-spacing: .08em;
+      pointer-events: none;
+    }
+
+    .lcd .ann>span {
+      display: flex;
+      gap: 2.2cqw;
+    }
+
+    .lcd .ann b {
+      font-weight: 400;
+      color: #4d0e0a;
+    }
+
+    .lcd .ann b.on {
+      color: #ff3a2a;
+      text-shadow: 0 0 .5em #ff2a1ccc;
+    }
+
+    .lcd .ann svg {
+      display: block;
+      width: 1.25em;
+      height: 1em;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.4;
+    }
+
+    .lcd .ann b.on svg {
+      filter: drop-shadow(0 0 .3em #ff2a1ccc);
     }
 
     .lamp {
@@ -356,13 +450,13 @@
         position: static;
       }
 
-      .lcd-ta {
+      .tabox {
         position: static;
         order: 3;
         width: 44%;
       }
 
-      .lcd-rd {
+      .rdbox {
         width: 70%;
         margin-left: 0;
         align-self: center;
@@ -403,15 +497,31 @@
             aria-valuemin="0" aria-valuemax="7"></svg>
           <svg class="knob" id="sens" viewBox="-82 -82 164 164" tabindex="0" role="slider" aria-label="sensitivity"
             aria-valuemin="1" aria-valuemax="32"></svg>
-          <output class="lcd lcd-ta" id="lcd-ta" data-cells="3" data-dp="0" aria-label="TA counter"><span
-              class="win"><span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
-                aria-hidden="true"></span></span><span class="sr"></span></output>
+          <div class="tabox">
+            <output class="lcd lcd-ta" id="lcd-ta" data-cells="4" data-dp="1" aria-label="TA counter"><span
+                class="win"><span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
+                  aria-hidden="true"></span></span><span class="sr"></span></output>
+            <button class="pb" id="ta-reset" type="button" aria-label="reset TA counter"
+              title="reset the TA counter"></button>
+            <span class="pbl" aria-hidden="true">TA<br>RESET</span>
+          </div>
         </div>
         <div class="meterbox">
           <div class="bezel"><svg id="dial" viewBox="0 0 600 310" role="img" aria-label="analog meter"></svg></div>
-          <output class="lcd lcd-rd" id="lcd-rd" data-cells="8" data-dp="all" aria-label="readout"><span
-              class="win"><span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
-                aria-hidden="true"></span></span><span class="sr"></span></output>
+          <div class="rdbox">
+            <output class="lcd lcd-rd" id="lcd-rd" data-cells="8" data-dp="all" aria-label="readout"><span class="win">
+                <span class="ann" aria-hidden="true">
+                  <span><b data-a="ta">TA</b><b data-a="sens">SENS</b><b data-a="pm">±</b></span>
+                  <span><b data-a="uS">µS</b><b data-a="nS">nS</b><b data-a="k">k</b><b data-a="M">M</b><b
+                      data-a="ohm"><svg viewBox="0 0 12 10">
+                        <path
+                          d="M1 9.2h3.2C2.2 8 1.2 6.4 1.2 4.6 1.2 2.4 3.3.8 6 .8s4.8 1.6 4.8 3.8c0 1.8-1 3.4-3 4.6H11" />
+                      </svg></b></span>
+                </span>
+                <span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
+                  aria-hidden="true"></span></span><span class="sr"></span></output>
+            <button class="lcd-hit" id="rd-mode" type="button"></button>
+          </div>
         </div>
       </div>
       <div class="front">
@@ -614,7 +724,10 @@
       }));
     });
     function lcd(id, text = "") {
-      const { el, n, has } = LCD[id], cells = [];
+      const { el, n, has } = LCD[id], cells = [], lit0 = el.querySelector(".lit");
+      text = String(text);
+      if (LCD[id].text === text && lit0.children.length === n && lit0.childNodes.length === n) return;   // unchanged
+      LCD[id].text = text;
       for (const ch of String(text)) {
         if (ch !== ".") cells.push({ ch });
         else if (cells.length && !cells[cells.length - 1].dp) cells[cells.length - 1].dp = true;
@@ -633,6 +746,54 @@
       new MutationObserver(() => { if (lit.children.length !== n || lit.childNodes.length !== n) lcd(id, lit.textContent); }).observe(lit, { childList: true });
     });
     Object.keys(LCD).forEach(id => lcd(id));
+
+    // ── TA counter: cumulative DOWNWARD motion of the tone arm ──
+    //   C_n = sum over i = 2..n of max(0, H(i-1) - H(i)),   H = tone arm dial value (0..7)
+    // 3.0 -> 2.8 -> 2.5 -> 2.7 -> 2.2 gives 0.2 + 0.3 + 0 + 0.5 = 1.0. Four digits (XX.XX), so it wraps at 100.
+    // Called from showControls(), i.e. after every change to the tone arm. taPrev is null until there is a reading.
+    let taCount = 0, taPrev = null;
+    function taTrack() {
+      if (ref === null) { taPrev = null; return; }
+      if (taPrev !== null && ta < taPrev) taCount += taPrev - ta;
+      taPrev = ta;
+      lcd("lcd-ta", (taCount % 100).toFixed(2));
+    }
+    $("ta-reset").addEventListener("click", () => { taCount = 0; taPrev = null; showControls(); });
+
+    // ── readout: click to step through five readings ──
+    // The label row on the glass (TA, SENS, ±, µS, nS, k, M, Ω) lights up to say what the digits mean.
+    const fmtN = (x, max = 5) => { for (let p = max; p > 1; p--) { const t = x.toPrecision(p); if (!t.includes("e") && t.replace(".", "").length <= 8) return t; } return String(Math.round(x)); };
+    const RD = [
+      { name: "tone arm dial", show: () => ({ text: ref === null ? "----" : ta.toFixed(2), ann: ["ta"] }) },
+      { name: "conductance", show: () => ({ text: smooth === null ? "----" : fmtN(smooth), ann: ["uS"] }) },
+      {
+        name: "resistance", show: () => {
+          if (!(smooth > 0)) return { text: "----", ann: ["ohm"] };
+          const R = 1e6 / smooth;
+          return R < 1e3 ? { text: fmtN(R), ann: ["ohm"] } : R < 1e6 ? { text: fmtN(R / 1e3), ann: ["k", "ohm"] } : { text: fmtN(R / 1e6), ann: ["M", "ohm"] };
+        }
+      },
+      { name: "sensitivity dial", show: () => ({ text: (sens * SENS_K).toFixed(2), ann: ["sens"] }) },
+      {
+        name: "sensitivity, needle full scale", show: () => {
+          // How much conductance moves the needle from SET to the end of the scale, at the CURRENT tone arm, sens and boost.
+          // (From retarget(): full scale is where |V(ref) - V(g)| * sens * boost / BRIDGE_SLOPE = 1; linearised about the set point.)
+          const slope = BRIDGE_R * 1e-6 / Math.pow(1 + BRIDGE_R * (ref === null ? 10 : ref) * 1e-6, 2);
+          const fs = BRIDGE_SLOPE / (sens * boostMul() * slope);      // µS
+          return fs >= .1 ? { text: fmtN(fs, 3), ann: ["sens", "pm", "uS"] } : { text: fmtN(fs * 1000, 3), ann: ["sens", "pm", "nS"] };
+        }
+      }
+    ];
+    let rdMode = ((parseInt(store("mkRd"), 10) || 0) % RD.length + RD.length) % RD.length;
+    function refreshReadout() {
+      const { text, ann } = RD[rdMode].show();
+      lcd("lcd-rd", text);
+      document.querySelectorAll("#lcd-rd .ann b").forEach(b => b.classList.toggle("on", ann.includes(b.dataset.a)));
+      const label = `readout: ${RD[rdMode].name}. Press for the next reading.`;
+      if ($("rd-mode").getAttribute("aria-label") !== label) { $("rd-mode").setAttribute("aria-label", label); $("rd-mode").title = RD[rdMode].name; }
+    }
+    $("rd-mode").addEventListener("click", e => { rdMode = (rdMode + (e.shiftKey ? RD.length - 1 : 1)) % RD.length; store("mkRd", rdMode); refreshReadout(); });
+    setInterval(refreshReadout, 250);                            // live readings (µS, Ω) tick over a few times a second, like a real LCD
 
     // ── case outline: domed top, sides leaning in toward a narrower base (like the real unit) ──
     // Built in px: R = dome radius, t = how far each side leans in over its length, r = base corner radius.
@@ -680,6 +841,7 @@
       $("boost").setAttribute("aria-valuenow", BOOST[bi]);
       $("tone").setAttribute("aria-valuenow", tone === null ? 0 : tone.toFixed(2));  // Home / End jump to the stops
       $("sens").setAttribute("aria-valuenow", n.toFixed(2));
+      taTrack(); refreshReadout();
     }
     function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
     // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
@@ -806,7 +968,7 @@
     }
 
     function setDemo(on) {
-      demo = on;
+      demo = on; taPrev = null;                                  // the jump to / from the demo's tone arm is not TA motion
       clearInterval(demoTimer);
       if (es) { es.close(); es = null; }
       clearSignal();
