@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>elron1115 · mk vii</title>
+  <style>
+    :root {
+      --ink: #14171a;
+      --gold: #d6b25e;
+      --gold-d: #8e6a22;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: radial-gradient(circle at 50% 30%, #3a3631, #121110 75%);
+      font-family: "Futura", "Century Gothic", "Avenir Next", system-ui, sans-serif;
+      color: var(--ink);
+    }
+
+    /* The Quantum-style body: a big domed top face with the oval meter and the two dials, a sloped front below. */
+    .case {
+      position: relative;
+      width: min(1000px, 100%, calc((100vh - 32px) * 1.6));
+      padding: 46px 44px 26px;
+      border-radius: 200px 200px 28px 28px;
+      background: radial-gradient(#ffffff09 1px, transparent 1.3px) 0 0/4px 4px,
+        radial-gradient(ellipse at 30% 0%, #55585b, transparent 55%),
+        linear-gradient(165deg, #2b2c2d, #0a0a0a 50%, #18181a);
+      box-shadow: 0 30px 60px #000a, inset 0 2px 2px #fff4, inset 0 -4px 8px #000a, inset 0 0 0 1px #000;
+    }
+
+    .case::before {
+      content: "";
+      position: absolute;
+      inset: 11px;
+      border-radius: 189px 189px 17px 17px;
+      border: 1px solid #d6b25e55;
+      pointer-events: none;
+    }
+
+    .face {
+      display: grid;
+      grid-template-columns: minmax(0, .42fr) minmax(0, .58fr);
+      gap: 30px;
+      align-items: center;
+    }
+
+    .dials {
+      position: relative;
+      aspect-ratio: 1/1;
+    }
+
+    .dials .knob {
+      position: absolute;
+    }
+
+    #tone {
+      left: 0;
+      top: 0;
+      width: 78%;
+    }
+
+    #sens {
+      right: 0;
+      bottom: 0;
+      width: 50%;
+    }
+
+    .bezel {
+      padding: 14px;
+      border-radius: 50%;
+      background: linear-gradient(170deg, #3a3b3d, #050505 32%, #151516);
+      box-shadow: 0 8px 16px #0007, 0 0 0 2px #d6b25e88, inset 0 1px 1px #fff5;
+    }
+
+    #dial {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 50%;
+    }
+
+    .knob {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+      touch-action: none;
+      cursor: grab;
+      outline: none;
+      overflow: visible;
+    }
+
+    .knob:active {
+      cursor: grabbing;
+    }
+
+    .knob:focus-visible {
+      filter: drop-shadow(0 0 4px var(--gold));
+    }
+
+    .front {
+      display: grid;
+      grid-template-columns: 28% minmax(0, 1fr) 28%;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .boostbox .knob {
+      width: min(100%, 170px);
+    }
+
+    .badge {
+      justify-self: center;
+      text-align: center;
+      letter-spacing: .2em;
+      font-weight: 700;
+      font-size: 15px;
+      color: #17130a;
+      padding: 12px 30px;
+      border-radius: 50%;
+      background: linear-gradient(160deg, #f1d57f, #b88a2c 55%, #e3c46c);
+      box-shadow: inset 0 1px 0 #fff7, 0 2px 5px #000b, 0 0 0 2px #17130a, 0 0 0 3px #d6b25e99;
+    }
+
+    .badge small {
+      display: block;
+      font-size: 9px;
+      letter-spacing: .32em;
+      margin-top: 3px;
+      font-weight: 600;
+    }
+
+    .mid {
+      justify-self: end;
+      padding-right: 18%;
+    }
+
+    .lamp {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #3c3012;
+      box-shadow: inset 0 0 2px #000;
+    }
+
+    .lamp.on {
+      background: #ffc34a;
+      box-shadow: 0 0 9px #ffb43b;
+    }
+
+    button {
+      font: inherit;
+      letter-spacing: .12em;
+      color: #eee;
+      background: #16181a;
+      border: 0;
+      border-radius: 4px;
+      padding: 5px 12px;
+      cursor: pointer;
+    }
+
+    button[aria-pressed="true"] {
+      color: #ffb43b;
+    }
+
+    @media (max-width:699px) {
+      .case {
+        padding: 40px 16px 20px;
+        border-radius: 100px 100px 22px 22px;
+      }
+
+      .case::before {
+        inset: 8px;
+        border-radius: 92px 92px 15px 15px;
+      }
+
+      .face {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+
+      .bezel {
+        order: -1;
+      }
+
+      .dials {
+        aspect-ratio: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      .dials .knob {
+        position: static;
+      }
+
+      #tone {
+        width: 58%;
+      }
+
+      #sens {
+        width: 36%;
+      }
+
+      .front {
+        grid-template-columns: 50% 50%;
+      }
+
+      .badge {
+        display: none;
+      }
+
+      .mid {
+        grid-column: 2;
+        padding-right: 0;
+        justify-self: center;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="case">
+    <div class="face">
+      <div class="dials">
+        <svg class="knob" id="tone" viewBox="-82 -82 164 164" tabindex="0" role="slider" aria-label="tone arm"
+          aria-valuemin="0" aria-valuemax="7"></svg>
+        <svg class="knob" id="sens" viewBox="-82 -82 164 164" tabindex="0" role="slider" aria-label="sensitivity"
+          aria-valuemin="1" aria-valuemax="32"></svg>
+      </div>
+      <div class="bezel"><svg id="dial" viewBox="0 0 600 310" role="img" aria-label="analog meter"></svg></div>
+    </div>
+    <div class="front">
+      <div class="boostbox"><svg class="knob" id="boost" viewBox="-82 -82 164 164" tabindex="0" role="slider"
+          aria-label="sensitivity boost" aria-valuemin="32" aria-valuemax="128" aria-valuenow="64"></svg></div>
+      <div class="badge">ELECTROPSYCHOMETER<small>QUANTUM MARK 7V</small></div>
+      <div class="mid"><i class="lamp" id="lamp" role="img" aria-label="signal: connecting" title="connecting"></i>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch (e) { } };
+    const at = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
+    const line = (cx, cy, r1, r2, deg, w, c = "#14171a") => {
+      const [x1, y1] = at(cx, cy, r1, deg), [x2, y2] = at(cx, cy, r2, deg);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
+    };
+    const arc = (cx, cy, r, a, b, w, c = "#14171a") =>
+      `<path d="M${at(cx, cy, r, a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(cx, cy, r, b)}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+
+    // ── dial face, after the Mark V: a band of boxes (RISE | SET | FALL) over a fine T-tick scale ──
+    // Geometry is laid out so the outermost box divider lands 20px from each side of the 600-wide viewBox.
+    const HALF = 54, PX = 300;
+    const RO = 332, RI = 296, END_EXT = 14;                      // box band outer / inner radius, end-divider overshoot
+    const RT_OUT = 278, RT_IN = 264;                             // fine tick scale
+    const PY = 18 + RO + END_EXT;                                // pivot sits below the frame; the needle exits the bottom edge
+    const GAP = 9, BOXES = 6;                                    // half-width of the SET gap (deg), boxes per side
+    (() => {
+      const mid = (RO + RI) / 2, W = 1.3;
+      const pct = deg => (deg + HALF) / (2 * HALF) * 100;
+      const labels = (fill, extra = "") => [["RISE", -(GAP + HALF) / 2], ["SET", 0], ["FALL", (GAP + HALF) / 2]].map(([word, deg]) =>
+        `<text font-size="11" letter-spacing="1.6" fill="${fill}" ${extra} text-anchor="middle"><textPath href="#labelPath" startOffset="${pct(deg)}%">${word}</textPath></text>`).join("");
+      let s = `<defs>
+    <radialGradient id="face" cx="50%" cy="75%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eeede6"/></radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".43" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <path id="labelPath" d="M${at(PX, PY, mid - 4, -HALF)}A${mid - 4} ${mid - 4} 0 0 1 ${at(PX, PY, mid - 4, HALF)}"/>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="310"><rect width="600" height="310" fill="#fff"/>${labels("#000", 'stroke="#000" stroke-width="7" stroke-linejoin="round"')}</mask>
+  </defs><rect width="600" height="310" fill="url(#face)"/>`;
+
+      // fine scale: little T ticks, cap on the outer end
+      const N = 60;
+      for (let i = 0; i <= N; i++) {
+        const deg = -HALF + i * 2 * HALF / N, long = i % 5 === 0;
+        s += line(PX, PY, long ? RT_IN - 3 : RT_IN, RT_OUT, deg, 1.1);
+        const [x1, y1] = at(PX, PY, RT_OUT, deg - .55), [x2, y2] = at(PX, PY, RT_OUT, deg + .55);
+        s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#14171a" stroke-width="1.1"/>`;
+      }
+
+      // box band, one segment either side of the SET gap; the lettering cuts gaps in these lines
+      s += `<g mask="url(#cut)">`;
+      for (const side of [-1, 1]) {
+        const a = side * GAP, b = side * HALF;
+        s += arc(PX, PY, RO, Math.min(a, b), Math.max(a, b), W) + arc(PX, PY, RI, Math.min(a, b), Math.max(a, b), W);
+        for (let j = 0; j <= BOXES; j++) {
+          const deg = side * (GAP + j * (HALF - GAP) / BOXES);
+          const ext = j === BOXES ? END_EXT : j === 3 ? 8 : 0;      // a few dividers poke out past the band
+          s += line(PX, PY, RI, RO + ext, deg, W);
+        }
+        // dashes leading in to SET
+        s += arc(PX, PY, mid, Math.min(side * GAP, side * 4.4), Math.max(side * GAP, side * 4.4), W).replace('fill="none"', 'fill="none" stroke-dasharray="5 4"');
+      }
+      s += line(PX, PY, RI - 14, RO + 22, 0, W + .2) + `</g>`;   // the SET line
+
+      // small lettering on a circular path through the middle of the band
+      s += labels("#14171a");
+
+      s += `<g id="needle"><path d="M${PX - 1.8} ${PY}L${PX - .5} ${PY - RT_IN}h1L${PX + 1.8} ${PY}Z" fill="#1b1d1f"/><circle cx="${PX}" cy="${PY - RT_IN}" r="2.6" fill="#0b0c0d"/></g>
+    <path d="M214 310C222 252 378 252 386 310Z" fill="#101214"/>
+    <circle cx="300" cy="292" r="7" fill="#aab2b6"/><path d="M295 289l10 6" stroke="#333" stroke-width="2"/>
+    <rect width="600" height="310" fill="url(#glass)" pointer-events="none"/>`;
+      $("dial").innerHTML = s;
+    })();
+
+    // ── controls: same meaning as index.html. needle position = bridge difference (reading vs ref) * gain, see retarget() ──
+    // Tone arm: the Mark V's range control, on a 0..7 dial. The needle sits at SET when the resistance
+    // across the cans equals the resistance the TA setting stands for:
+    //     R = 21250 · (TA − 0.941) / (6.5 − TA)         TA = 0.941 + 5.559 · R / (R + 21250)
+    // so TA 2 = 5,000 Ω and TA 3 = 12,500 Ω (Touretzky, "Secrets of the E-Meter"; the formula is from
+    // Ralph Hilton's Mark V schematics). TA 0.941 is a dead short and TA 6.5 an open circuit.
+    // `ref` stays in µS (it is shared with index.html): ref = 1e6 / R.
+    // Sensitivity: a 1..32 dial in octaves (1 2 4 8 16 32); dial number = sens * SENS_K, and the
+    //   needle's full scale, with the tone arm at about 10 µS, is ±1/sens µS: 1 = ±4 µS ... 8 = ±0.5 µS ... 32 = ±0.125 µS.
+    //   (Elsewhere on the dial the bridge law in retarget() changes that: ~20× wider at TA 2.)
+    const REF_MIN = 1e-3, REF_MAX = 1e4, TONE_MAX = 7;
+    const TA_0 = 0.941, TA_SPAN = 5.559, TA_R = 21250, TA_OPEN = TA_0 + TA_SPAN;   // TA_OPEN = 6.5
+    const SENS_K = 4, SENS_MIN = 1 / SENS_K, SENS_MAX = 32 / SENS_K;
+    const SWEEP = 270;                                           // degrees of knob travel, both dials
+    let ref = parseFloat(store("ref")) > 0 ? parseFloat(store("ref")) : null;   // shared with index.html
+    let sens = clamp(parseFloat(store("mkSens")) || 2, SENS_MIN, SENS_MAX);
+    // Sensitivity boost: a three-position coarse gain switch. 32 / 64 / 128 are just instrument settings:
+    // gain is relative to the middle position, so 32 is half as sensitive, 128 twice. Like the real one,
+    // higher = MORE sensitive; for a needle that is pegging, turn it DOWN.
+    const BOOST = [32, 64, 128], BOOST_DEG = [-55, 0, 55];
+    let bi = BOOST.indexOf(parseInt(store("mkBoost"), 10)); if (bi < 0) bi = 1;
+    let boostDeg = BOOST_DEG[bi];
+    const boostMul = () => BOOST[bi] / 64;
+
+    const toneOf = r => { const R = 1e6 / r; return TA_0 + TA_SPAN * R / (R + TA_R); };                  // µS -> TA
+    const TA_LO = toneOf(REF_MAX), TA_HI = toneOf(REF_MIN);                                          // where the knob hits its stops
+    const refOf = t => 1e6 / (TA_R * (clamp(t, TA_LO, TA_HI) - TA_0) / (TA_OPEN - clamp(t, TA_LO, TA_HI)));   // TA -> µS
+    let nano = store("mkUnit") === "n";                          // conductance shown in nS instead of µS
+    const sig = (x, p = 4) => x >= Math.pow(10, p) ? String(Math.round(x)) : x.toPrecision(p);
+    const fmtG = (uS, p = 4) => `${sig(nano ? uS * 1000 : uS, p)} ${nano ? "nS" : "µS"}`;
+    const fmtR = R => R < 1e3 ? `${R.toPrecision(3)} Ω` : R < 1e6 ? `${(R / 1e3).toPrecision(3)} kΩ` : `${(R / 1e6).toPrecision(3)} MΩ`;
+    const toneToDeg = t => -SWEEP / 2 + SWEEP * t / TONE_MAX;
+    let ta = ref === null ? 0 : toneOf(ref);                     // where the tone arm knob physically is, 0..7
+    const sensToDeg = v => -SWEEP / 2 + SWEEP * Math.log(v / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN);
+
+    // Black bakelite pointer knobs, after the Mark V: a long tapered paddle for the tone arm, a round
+    // skirted knob with a short wedge pointer for sensitivity. Lighting is fixed (top-left): the gloss
+    // sits in a counter-rotating group, so it stays put while the pointer turns under it.
+    const PADDLE = "M0 -57.5L2.6 -50L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14L-2.6 -50Z";
+    const WEDGE = "M-10 -4Q0 5 10 -4L2.4 -51L0 -57.5L-2.4 -51Z";
+    const INK = "#d6b25e";
+    const numeral = (r, deg, txt, size, c = "#14171a") => { const [x, y] = at(0, 0, r, deg); return `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${c}">${txt}</text>`; };
+    // Numerals and ticks are the same size on every dial: F screen pixels, however big the dial is drawn.
+    // So the printed scale is built in pixels (k = viewBox units per pixel) and rebuilt when the layout resizes.
+    function buildKnob(svg, kind, F) {
+      const id = svg.id, tone = kind === "tone", boost = kind === "boost";
+      const k = 164 / (svg.getBoundingClientRect().width || 164), u = v => +(v * k).toFixed(3), R = 58;
+      const len = { major: .62 * F, mid: .44 * F, minor: .31 * F, micro: .19 * F };
+      const wid = { major: Math.max(1.7, .115 * F), mid: Math.max(1.25, .08 * F), minor: 1, micro: .7 };
+      const tick = (deg, t) => line(0, 0, R, R + u(len[t]), deg, u(wid[t]), INK);
+      const num = (deg, txt) => numeral(R + u(len.major + .61 * F), deg, txt, u(F), INK);
+      let s = `<defs>
+        <radialGradient id="bk-${id}" cx="38%" cy="28%" r="90%"><stop offset="0" stop-color="#47433c"/><stop offset=".45" stop-color="#1c1b19"/><stop offset="1" stop-color="#060606"/></radialGradient>
+        <radialGradient id="gl-${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        <filter id="bl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+        ${boost ? "" : `<clipPath id="cp-${id}"><path d="${tone ? PADDLE : WEDGE}"/></clipPath>`}</defs>`;
+      if (!boost) s += `<circle r="80" fill="#0b0b0c" stroke="${INK}" stroke-opacity=".6" stroke-width="1.2"/><circle r="77.5" fill="none" stroke="#000" stroke-width="1"/>`;
+      // printed scale on the panel
+      if (tone) {                                                // 0..7: a tick every 0.05, longer each 0.1, 0.5 and whole unit
+        s += arc(0, 0, R, -SWEEP / 2, SWEEP / 2, u(1.4), INK);
+        for (let i = 0; i <= 140; i++) {
+          const deg = toneToDeg(i / 20), t = i % 20 === 0 ? "major" : i % 10 === 0 ? "mid" : i % 2 === 0 ? "minor" : "micro";
+          s += tick(deg, t);
+          if (t === "major" && i >= 20 && i <= 120) s += num(deg, i / 20);   // the original numbers 1-6 only
+        }
+        for (const [mark, label] of [[2, "5k"], [3, "12.5k"]]) {  // the Mark V's two calibration resistors, in ohms
+          const deg = toneToDeg(mark), [dx, dy] = at(0, 0, R, deg), [tx, ty] = at(0, 0, R - u(.75 * F + 2), deg);
+          s += `<circle cx="${dx}" cy="${dy}" r="${u(.26 * F)}" fill="${INK}"/><text x="${tx}" y="${ty}" font-size="${u(Math.max(9, .6 * F))}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${INK}">${label}</text>`;
+        }
+      } else if (boost) {                                        // three detents: 32  64  128
+        s += arc(0, 0, R, BOOST_DEG[0], BOOST_DEG[2], u(1.4), INK);
+        BOOST.forEach((b, i) => { s += tick(BOOST_DEG[i], "major") + num(BOOST_DEG[i], b); });
+      } else {                                                   // 1 2 4 8 16 32, with ticks at 1.25 / 1.5 / 1.75 of each
+        s += arc(0, 0, R, -SWEEP / 2, SWEEP / 2, u(1.4), INK);
+        const octDeg = n => -SWEEP / 2 + SWEEP * Math.log2(n) / 5;
+        for (let o = 0; o <= 5; o++) {
+          s += tick(octDeg(1 << o), "major") + num(octDeg(1 << o), 1 << o);
+          if (o < 5) for (const m of [1.25, 1.5, 1.75]) s += tick(octDeg(m * (1 << o)), m === 1.5 ? "mid" : "minor");
+        }
+      }
+      // shadow, thrown down and to the right
+      s += `<g class="turn" data-off="3 5" filter="url(#bl-${id})" opacity=".55"><circle r="${tone ? 27 : 34}"/>${boost ? "" : `<path d="${tone ? PADDLE : WEDGE}"/>`}</g>`;
+      if (tone) {
+        s += `<circle r="27" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".65" stroke-width="1.1"/><circle r="22" fill="none" stroke="#8b857a" stroke-opacity=".25"/>
+          <g class="turn"><path d="${PADDLE}" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="${PADDLE}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.86)"/>
+          <line y1="-52" y2="-24" stroke="#d6b25e" stroke-width="1.7" stroke-linecap="round" opacity=".9"/><g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-7" cy="-16" rx="12" ry="30" fill="url(#gl-${id})" transform="rotate(14 -7 -16)"/></g></g></g>`;
+      } else {
+        s += `<circle r="34" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".65" stroke-width="1.1"/><circle r="30" fill="none" stroke="#8b857a" stroke-opacity=".22"/>
+          <circle r="25" fill="url(#bk-${id})" stroke="#000" stroke-opacity=".6"/><circle cx="-8" cy="-10" r="12" fill="url(#gl-${id})"/>`;
+        s += boost
+          ? `<g class="turn"><circle cy="-16" r="6" fill="#d6b25e" stroke="#000" stroke-opacity=".55" stroke-width=".7"/></g>`   // no pointer, just a dot
+          : `<g class="turn"><path d="${WEDGE}" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="${WEDGE}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.78)"/>
+          <line y1="-50" y2="-28" stroke="#d6b25e" stroke-width="1.5" stroke-linecap="round" opacity=".9"/><g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-3" cy="-28" rx="5" ry="24" fill="url(#gl-${id})"/></g></g></g>`;
+      }
+      svg.innerHTML = s;
+    }
+    let builtW = 0;
+    function rebuild() {                                         // (re)draw all three dials for the current layout
+      const w = $("tone").getBoundingClientRect().width;
+      if (!w || Math.abs(w - builtW) < 0.5) return;
+      builtW = w;
+      const F = clamp(.042 * w, 11, 24);                         // numeral size in px, from the big dial
+      buildKnob($("tone"), "tone", F); buildKnob($("sens"), "sens", F); buildKnob($("boost"), "boost", F);
+      showControls();
+    }
+
+    function showControls() {
+      if (ref !== null && Math.abs(Math.log(ref / refOf(ta))) > 1e-6) ta = toneOf(ref);   // ref moved on its own (demo, first reading): follow it
+      const tone = ref === null ? null : ta, n = sens * SENS_K;
+      const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g =>
+        g.setAttribute("transform", `${g.dataset.off ? `translate(${g.dataset.off}) ` : ""}rotate(${deg * (g.dataset.k || 1)})`));
+      turn("tone", toneToDeg(tone === null ? 0 : tone)); turn("sens", sensToDeg(sens)); turn("boost", boostDeg);
+      const R = tone === null ? "" : tone >= TA_OPEN ? "open" : tone <= TA_0 ? "short" : fmtR(1e6 / ref);
+      $("tone").setAttribute("aria-valuetext", tone === null ? "—" : `${tone.toFixed(2)}, ${R}, ${fmtG(ref)}`);
+      $("sens").setAttribute("aria-valuetext", `${n.toPrecision(3)}, boost ${BOOST[bi]}`);
+      $("boost").setAttribute("aria-valuenow", BOOST[bi]);
+      $("tone").setAttribute("aria-valuenow", tone === null ? 0 : tone.toFixed(2));  // Home / End jump to the stops
+      $("sens").setAttribute("aria-valuenow", n.toFixed(2));
+    }
+    function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
+    // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
+    function twist(id, d, gain = 1) {
+      if (id === "tone") { if (ref === null) return; showControls(); ta = clamp(ta + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX); setRef(refOf(ta)); }
+      else { sens = clamp(sens * Math.exp(d * gain / SWEEP * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
+    }
+    function jump(id, f) {                                       // f = 0 (counter-clockwise stop) .. 1 (clockwise stop)
+      if (id === "tone") { if (ref === null) return; ta = f * TONE_MAX; setRef(refOf(ta)); }
+      else { sens = SENS_MIN * Math.pow(SENS_MAX / SENS_MIN, f); store("mkSens", sens); retarget(); showControls(); }
+    }
+    for (const id of ["tone", "sens"]) {
+      const el = $(id), fine = id === "tone" ? 0.25 : 1;           // a tone unit is a whole decade, so wheel/keys take small steps
+      let last = null;
+      const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
+      el.addEventListener("pointerdown", e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = angle(e); });
+      el.addEventListener("pointermove", e => {
+        if (last === null) return;
+        const a = angle(e), d = ((a - last + 540) % 360) - 180;
+        last = a;
+        twist(id, e.shiftKey ? d / 5 : d);
+      });
+      for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, () => { last = null; });
+      el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4), fine); }, { passive: false });
+      el.addEventListener("keydown", e => {
+        if (e.key === "Home" || e.key === "End") { e.preventDefault(); jump(id, e.key === "End" ? 1 : 0); return; }
+        const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+        if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2), fine); }
+      });
+    }
+
+    // Boost: three click-stops. Drag to turn it (it snaps), tap to step to the next one, or use the wheel / arrow keys.
+    {
+      const el = $("boost");
+      let last = null, moved = 0, raw = 0, wheelAt = 0;
+      const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
+      const setBoost = i => { bi = clamp(i, 0, 2); boostDeg = BOOST_DEG[bi]; store("mkBoost", BOOST[bi]); retarget(); showControls(); };
+      el.addEventListener("pointerdown", e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = angle(e); moved = 0; raw = boostDeg; });
+      el.addEventListener("pointermove", e => {
+        if (last === null) return;
+        const a = angle(e), d = ((a - last + 540) % 360) - 180;
+        last = a; moved += Math.abs(d); raw = clamp(raw + d, -60, 60);
+        const i = raw < -27.5 ? 0 : raw > 27.5 ? 2 : 1;
+        if (i !== bi) { bi = i; store("mkBoost", BOOST[bi]); retarget(); }
+        boostDeg = raw; showControls();                          // follows the hand; snaps on release
+      });
+      const end = () => { if (last === null) return; last = null; setBoost(moved < 3 ? (bi + 1) % 3 : bi); };
+      for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, end);
+      el.addEventListener("wheel", e => { e.preventDefault(); const now = performance.now(); if (now - wheelAt > 160) { wheelAt = now; setBoost(bi + (e.deltaY < 0 ? 1 : -1)); } }, { passive: false });
+      el.addEventListener("keydown", e => {
+        const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+        if (k) { e.preventDefault(); setBoost(bi + k); }
+        else if (e.key === "Home" || e.key === "End") { e.preventDefault(); setBoost(e.key === "End" ? 2 : 0); }
+      });
+    }
+
+    // ── needle physics, ported from meter-needle's Meter.jsx ──
+    // The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
+    // those units at a fixed 60 Hz step (same feel on any display), then maps to this dial.
+    const SPAN = 270,
+      SPRING = 13 / 400,
+      DAMPING = 37 / 40,
+      BOUNCE = 2 / 3,
+      STEP = 1000 / 60;
+    let pos = 0, vel = 0, target = 0;                            // 0 .. SPAN
+    // The needle, as the Mark V's bridge does it. The subject sits in a divider with a fixed 21.25 kΩ resistor
+    // (the same R/(R+21250) the tone arm law is linear in), the tone arm sets a second divider, and the amplifier
+    // magnifies the difference: needle ∝ gain · (V_set − V_subject). So the response is to the CHANGE IN
+    // RESISTANCE RELATIVE to where the tone arm is, not to a fixed number of µS: near TA 2 (5 kΩ, 200 µS) a µS
+    // moves the needle ~20× less than near 10 µS, and above about 100 kΩ it falls off too. BRIDGE_SLOPE scales the
+    // gain so the dials read as before at a 10 µS setpoint.
+    const BRIDGE_R = 21250, bridgeV = g => 1 / (1 + BRIDGE_R * g * 1e-6);                  // g in µS
+    const BRIDGE_SLOPE = BRIDGE_R * 1e-6 / Math.pow(1 + BRIDGE_R * 1e-5, 2);               // |dV/dg| at 10 µS
+    function retarget() {
+      const f = smooth === null || ref === null ? 0 : clamp(((bridgeV(ref) - bridgeV(smooth)) * sens * boostMul() / BRIDGE_SLOPE + 1) / 2, 0, 1);
+      const next = f * SPAN;
+      if (next === target) return;
+      target = next;
+      const d = target - pos;
+      vel += d * 0.125 * Math.min(Math.abs(d) * 0.0125, 2);     // bigger changes get a bigger kick
+    }
+    function physics() {
+      vel = (vel + (target - pos) * SPRING) * DAMPING;
+      pos += vel;
+      if (pos < 0) { pos = 0; vel = Math.abs(vel) * BOUNCE; }           // left peg
+      else if (pos > SPAN) { pos = SPAN; vel = -Math.abs(vel) * BOUNCE; } // right peg
+    }
+    let then = performance.now(), owed = 0;
+    function frame(now) {
+      owed = Math.min(owed + now - then, 250); then = now;
+      for (; owed >= STEP; owed -= STEP) physics();
+      $("needle").setAttribute("transform", `rotate(${(pos / SPAN * 2 - 1) * HALF} ${PX} ${PY})`);
+      requestAnimationFrame(frame);
+    }
+
+    // ── signal ──
+    const SMOOTH_TAU_S = 0.15;
+    let smooth = null, lastT = null, es = null, lastRx = 0, demo = false, demoTimer = null, realRef = ref;
+    function status(text, on) { const l = $("lamp"); l.title = text.toLowerCase(); l.setAttribute("aria-label", "signal: " + text.toLowerCase()); l.classList.toggle("on", !!on); }
+    function sample(t, g, live = true) {
+      lastRx = performance.now();
+      if (g == null) { smooth = lastT = null; status("NO CONTACT"); retarget(); return; }
+      const dt = lastT === null ? 0.05 : Math.max(t - lastT, 0.001);
+      lastT = t;
+      smooth = smooth === null ? g : smooth + (g - smooth) * Math.min(dt / SMOOTH_TAU_S, 1);
+      if (ref === null && live) setRef(g);
+      status(demo ? "SIMULATED" : "LIVE", true);
+      retarget();
+    }
+    function clearSignal() { smooth = lastT = null; lastRx = 0; retarget(); }
+
+    function connect() {
+      clearSignal();
+      const q = new URLSearchParams(location.search).get("pi");
+      let a = q || (/^https?:$/.test(location.protocol) ? location.host : store("pi") || "10.12.194.1:8008");
+      if (!/^https?:\/\//.test(a)) a = "http://" + a;
+      status("CONNECTING");
+      es = new EventSource(a.replace(/\/+$/, "") + "/stream");
+      let live = false;                                          // false while the backlog replays
+      es.onopen = () => { live = false; clearSignal(); };
+      es.onmessage = e => { const d = JSON.parse(e.data); sample(d.t, d.g, live); };
+      es.addEventListener("rec", () => { live = true; if (ref === null && smooth !== null) setRef(smooth); });
+      es.onerror = () => { clearSignal(); status("NO STREAM"); };
+    }
+
+    function setDemo(on) {
+      demo = on;
+      clearInterval(demoTimer);
+      if (es) { es.close(); es = null; }
+      clearSignal();
+      if (!on) { ref = realRef; showControls(); connect(); return; }
+      realRef = ref; ref = 10;                                   // never saved over your tone arm
+      let t = 0, base = 10, fall = 0, next = 2;
+      demoTimer = setInterval(() => {
+        t += 0.05;
+        if (t > next) { fall = t; next = t + 4 + Math.random() * 5; }
+        const u = t - fall, bump = fall ? 0.26 * (u / 0.8) * Math.exp(1 - u / 0.8) : 0;
+        base += (Math.random() - 0.5) * 0.012 + (10 - base) * 0.002;
+        sample(t, base + bump + (Math.random() - 0.5) * 0.008);
+      }, 50);
+      showControls();
+    }
+    setInterval(() => { if (lastRx && performance.now() - lastRx > 2000) { clearSignal(); status("NO DATA"); } }, 500);
+
+    rebuild();
+    new ResizeObserver(() => requestAnimationFrame(rebuild)).observe(document.querySelector(".case"));
+    requestAnimationFrame(frame);
+    new URLSearchParams(location.search).has("demo") ? setDemo(true) : connect();
+  </script>
+</body>
+
+</html>
