@@ -960,11 +960,13 @@
 
     function connect() {
       clearSignal();
-      const q = new URLSearchParams(location.search).get("pi");
+      // ?url=host:port picks the server (?stream= and ?pi= still work); a trailing /stream is fine too
+      const params = new URLSearchParams(location.search);
+      const q = params.get("url") || params.get("stream") || params.get("pi");
       let a = q || (/^https?:$/.test(location.protocol) ? location.host : store("pi") || "10.12.194.1:8008");
       if (!/^https?:\/\//.test(a)) a = "http://" + a;
       status("CONNECTING");
-      es = new EventSource(a.replace(/\/+$/, "") + "/stream");
+      es = new EventSource(a.replace(/\/+$/, "").replace(/\/stream$/, "") + "/stream");
       let live = false;                                          // false while the backlog replays
       es.onopen = () => { live = false; clearSignal(); };
       es.onmessage = e => { const d = JSON.parse(e.data); sample(d.t, d.g, live); };

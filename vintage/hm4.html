@@ -251,7 +251,7 @@
         <i class="screw" style="left:3px;bottom:3px;--a:75deg"></i><i class="screw"
           style="right:3px;bottom:3px;--a:5deg"></i>
         <section class="left">
-          <div class="hd"><span class="model">Model HM-4</span>
+          <div class="hd"><span class="model">Model HM-4V</span>
             <svg class="logo" id="logo" viewBox="0 0 80 74" aria-hidden="true"></svg>
           </div>
           <svg class="knob" id="tone" viewBox="-100 -100 200 200" tabindex="0" role="slider" aria-label="tone arm"
@@ -576,9 +576,9 @@
 
     function connect() {
       clearSignal();
-      // ?stream=host:port picks the server (?pi= still works); a trailing /stream is fine too
+      // ?url=host:port picks the server (?stream= and ?pi= still work); a trailing /stream is fine too
       const params = new URLSearchParams(location.search);
-      const q = params.get("stream") || params.get("pi");
+      const q = params.get("url") || params.get("stream") || params.get("pi");
       let a = q || (/^https?:$/.test(location.protocol) ? location.host : store("pi") || "10.12.194.1:8008");
       if (!/^https?:\/\//.test(a)) a = "http://" + a;
       status("CONNECTING");

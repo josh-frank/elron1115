@@ -5,7 +5,11 @@
     curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
-GET  /mkv           the vintage Mark V GUI (mkv.html next to this script), likewise
+GET  /vintage/      index of the vintage GUIs: every .html in the vintage/ directory next to
+                    this script (mkv.html, mkvii.html, hm4.html, ...), likewise same origin
+GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on every request
+GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
+                    vintage/NAME.html as /NAME
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null}
                     (g is null when out of range / no contact). New clients get the
@@ -33,11 +37,14 @@ cut should lose only the last moments. Any leftover .raw.csv is converted to .sr
 the next time this starts. A disk error ends the recording, not the live stream.
 """
 import argparse
+import html
 import json
+import mimetypes
 import os
 import queue
 import threading
 import time
+import urllib.parse
 from collections import deque
 from dataclasses import asdict
 from datetime import datetime
@@ -80,7 +87,7 @@ except (ValueError, FileNotFoundError) as e:
 PROFILE = profile_label(args.profile)
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-MKV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage/mkv.html")
+VINTAGE_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage"))
 T0 = time.monotonic()
 
 
@@ -365,27 +372,60 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        path = urllib.parse.unquote(self.path.split("?", 1)[0])
         if path == "/stream":
             self.stream()
         elif path in ("/", "/index.html"):
             self.gui(GUI_PATH)
-        elif path == "/mkv":
-            self.gui(MKV_PATH)
+        elif path in ("/vintage", "/vintage/"):
+            self.vintage_index()
+        elif path.startswith("/vintage/"):
+            self.vintage_file(path[len("/vintage/"):])
+        elif path.count("/") == 1 and path.strip("/") and "." not in path:
+            self.vintage_file(path.strip("/") + ".html")      # /mkv -> vintage/mkv.html
         else:
             self.send_error(404)
 
+    def vintage_file(self, rel):
+        """Serve rel from inside vintage/ and nowhere else (.. and symlinks out are refused)."""
+        full = os.path.realpath(os.path.join(VINTAGE_DIR, rel))
+        if os.path.commonpath([full, VINTAGE_DIR]) != VINTAGE_DIR or not os.path.isfile(full):
+            self.send_error(404)
+            return
+        self.gui(full)
+
+    def vintage_index(self):
+        try:
+            names = sorted(n for n in os.listdir(VINTAGE_DIR) if n.endswith(".html"))
+        except OSError:
+            self.send_error(404, "no vintage/ directory next to serve.py")
+            return
+        items = "".join(f'<li><a href="/{html.escape(urllib.parse.quote(n[:-5]))}">{html.escape(n[:-5])}</a></li>'
+                        for n in names)
+        data = ("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<title>vintage meters</title><style>body{font:20px Georgia,serif;background:#161616;color:#ddd;"
+                "padding:2em}a{color:#e8c872}</style><h1>vintage meters</h1><ul>" + items + "</ul>").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
     def gui(self, file_path):
-        """Serve a GUI page from next to this script. Read on every request, so
-        editing it on the Pi shows up on refresh without restarting anything."""
+        """Serve a GUI file. Read on every request, so editing it on the Pi shows
+        up on refresh without restarting anything."""
         try:
             with open(file_path, "rb") as f:
                 data = f.read()
         except OSError:
             self.send_error(404, f"{os.path.basename(file_path)} not found next to serve.py")
             return
+        ctype = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+            ctype += "; charset=utf-8"
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
@@ -468,7 +508,7 @@ srv = ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
 print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
 print(f"gui        -> http://{args.host}:{args.port}/")
-print(f"mark v gui -> http://{args.host}:{args.port}/mkv")
+print(f"vintage    -> http://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
 print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
 try:
