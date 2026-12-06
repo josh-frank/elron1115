@@ -617,6 +617,7 @@
     let lastG = null;            // raw reading, uS
     let streamT = 0;             // s, stream time of the latest frame of any kind
     let live = false;            // false while the server replays its backlog on connect
+    let cansOff = false;         // detector state of the latest frame is CANS_OFF (status line + auto-center only)
 
     function updateNeedle(g, tMs) {
       const dt = lastFrameT === null ? 0.05 : Math.max((tMs - lastFrameT) / 1000, 0.001);
@@ -625,7 +626,7 @@
       if (smooth === null) smooth = g;
       smooth += (g - smooth) * Math.min(dt / SMOOTH_TAU_S, 1);
 
-      if (ref === null && live) setRef(g);     // the very first reading ever: the one automatic act
+      if (ref === null && live && !cansOff) setRef(g);     // the very first reading ever: the one automatic act (not off the cans)
       placeNeedle();
     }
 
@@ -1447,6 +1448,7 @@
       live = false;
       lastFrameT = null;
       lastG = null;
+      cansOff = false;
       polyData = [];
       marks = [];
       ledBr.fill(0);
@@ -1481,10 +1483,12 @@
         lastRx = performance.now();
         streamT = d.t;
         lastG = d.g;
+        cansOff = d.s === "CANS_OFF";            // absent on an older server: stays false
         if (d.g == null) {
           setStatus("no contact / out of range", "warn");
         } else {
-          setStatus("live", "live");
+          // a cans-off reading is still a reading: needle, polygram and readouts carry on
+          cansOff ? setStatus("live: cans off", "warn") : setStatus("live", "live");
           updateNeedle(d.g, d.t * 1000);
           updatePolygram(d.g, d.t * 1000);
         }
@@ -1495,7 +1499,7 @@
       // the server sends "rec" right after the backlog, so the first one means we're live
       es.addEventListener("rec", e => {
         live = true;
-        if (ref === null && lastG != null) setRef(lastG);
+        if (ref === null && lastG != null && !cansOff) setRef(lastG);
         applyRec(JSON.parse(e.data));
       });
       es.addEventListener("ev", e => onEvent(JSON.parse(e.data)));

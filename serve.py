@@ -11,7 +11,7 @@ GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on eve
 GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
                     vintage/NAME.html as /NAME
 GET  /stream        Server-Sent Events. Default events are samples:
-                        {"t": secs since start, "v": volts, "g": uS or null}
+                        {"t": secs since start, "v": volts, "g": uS or null, "s": detector state}
                     (g is null when out of range / no contact). New clients get the
                     last 60 s replayed first, then live frames.
                     A second event type, "rec", reports recording state:
@@ -309,13 +309,14 @@ def state_msg(state, t):
 
 def publish(frame):
     rec.add(frame["t"], frame["g"])
-    msg = f"data: {json.dumps(frame, separators=(',', ':'))}\n\n".encode()
     ev = None
     try:
         ev = det.feed(frame["t"], frame["g"])          # a finished Event, or None
     except Exception as e:                             # a detector bug must never stop the data
         print(f"detector error: {e!r}; resetting it")
         det.reset()
+    frame["s"] = det.state                             # rides along, so the 60 s replay carries it too
+    msg = f"data: {json.dumps(frame, separators=(',', ':'))}\n\n".encode()
     with lock:
         history.append(msg)
         send_all(msg)
