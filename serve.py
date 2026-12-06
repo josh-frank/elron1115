@@ -18,7 +18,7 @@ GET  /stream        Server-Sent Events. Default events are samples:
                         {"on": true, "since": t}  or  {"on": false, "saved": "x.srt", "cues": n}
                     It is sent on connect and whenever recording starts or stops.
                     A third, "state", reports the detector's state whenever it changes
-                    (and once on connect):  {"state": "IDLE"|"ARM"|"READ", "t": secs}
+                    (and once on connect):  {"state": "CANS_OFF"|"IDLE"|"ARM"|"READ", "t": secs}
                     A fourth, "ev", carries each finished detector Event (see
                     elron1115.Event.as_dict) when its READ closes. The last 60 s of them are
                     replayed on connect. Events are never written to recordings.

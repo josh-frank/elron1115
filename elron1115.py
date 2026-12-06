@@ -4,7 +4,8 @@
  ◢■■◣   No GUI, I/O, or threads: feed elron samples, elron hands back events.
 ◢■■■■◣
 
-IDLE   no contact, or the signal is still settling. No events are emitted.
+CANS_OFF  no contact: no reading (g=None), or below Params.cans_off_uS. No events are emitted.
+IDLE   contact, but the signal is still settling (or a data gap just happened). No events.
 ARM    watching. Any change bigger and faster than the thresholds opens a READ.
 READ   one monotone excursion is open. It closes when the signal gives back
        half of it, stops making progress, or times out. Each READ becomes
@@ -28,7 +29,7 @@ Use:
     det = Detector(load_params(sets=["start_pct=8"]))   # --set style overrides on top
     ...
     ev = det.feed(t, g)                      # t: seconds (any origin), g: uS or None
-    det.state                                # "IDLE" | "ARM" | "READ"   (after each feed)
+    det.state                                # "CANS_OFF" | "IDLE" | "ARM" | "READ"   (after each feed)
     if ev:                                   # an Event, or None
         ev.as_dict()                         # JSON-ready
     ...
@@ -40,8 +41,12 @@ Plugging into serve.py (publish() already gets every sample):
     if ev: announce_event(ev.as_dict())      # e.g. an SSE "ev" event; NOT written to recordings
 
 Notes:
-  * g=None (no contact) or a gap in t longer than Params.gap_s sends it to IDLE and
-    throws away any open READ (counted in det.aborted).
+  * g=None (no contact) or g below Params.cans_off_uS sends it to CANS_OFF; it leaves only
+    once g reaches Params.cans_on_uS (a little higher, so noise at the threshold can't
+    flap the state). A gap in t longer than Params.gap_s sends it to IDLE instead (the
+    cans may well still be on). Either throws away any open READ (counted in det.aborted).
+  * Coming back from CANS_OFF goes through IDLE (settling) like a fresh start, and the slow
+    baseline is reseeded: new contact, possibly a new person.
   * Events appear when a READ CLOSES, i.e. after the fact. det.state == "READ" is
     how you know one is open right now.
   * Timings were tuned at ~20-50 Hz. The smoothing and rate windows are in seconds
@@ -56,7 +61,7 @@ from collections import deque
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-IDLE, ARM, READ = "IDLE", "ARM", "READ"
+CANS_OFF, IDLE, ARM, READ = "CANS_OFF", "IDLE", "ARM", "READ"
 
 
 # --- tunables ----------------------------------------------------------------
@@ -76,6 +81,8 @@ class Params:
     rate_win_s: float = 0.5         # window for the peak-speed measurement
     gap_s: float = 1.0              # a hole in the data longer than this = lost contact
     rebound_gap_s: float = 1.0      # "starts at the previous peak" tolerance
+    cans_off_uS: float = 0.15       # below this (150 nS) the cans are off -> CANS_OFF
+    cans_on_uS: float = 0.20        # ...and it takes this much to count as on again (hysteresis)
 
 
 HIST_S = 60.0
@@ -131,10 +138,12 @@ class Detector:
         self.aborted = 0            # READs thrown away because contact was lost
         self._to_idle()
 
-    def _to_idle(self):
+    def _to_idle(self, state=IDLE):
         if getattr(self, "ev", None) is not None:
             self.aborted += 1
-        self.state = IDLE
+        if state == CANS_OFF:
+            self.slow = None            # reseed the slow baseline on the next contact
+        self.state = state
         self.hist = deque()
         self.xs = None
         self.last_t = None
@@ -146,9 +155,12 @@ class Detector:
     def feed(self, t, g):
         """One sample (seconds, µS). g=None means no contact. -> finished Event or None."""
         p = self.p
-        if g is None or g <= 0:
-            self._to_idle()
+        if g is None or g <= 0 or g < (max(p.cans_on_uS, p.cans_off_uS) if self.state == CANS_OFF
+                                       else p.cans_off_uS):
+            self._to_idle(CANS_OFF)
             return None
+        if self.state == CANS_OFF:
+            self.state = IDLE                       # contact again: settle before arming
         if self.last_t is not None and t - self.last_t > p.gap_s:
             self._to_idle()
         dt = 0.0 if self.last_t is None else max(t - self.last_t, 1e-6)
