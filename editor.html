@@ -2,10 +2,14 @@
 <html>
 
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>editor</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     body {
       background: #111;
@@ -36,11 +40,30 @@
       padding: 4px 10px;
       cursor: pointer;
     }
-    #toolbar button:hover, #toolbar label.btn:hover { border-color: #aaa; }
-    #toolbar button:disabled { opacity: .4; cursor: default; }
 
-    #abs-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #888; }
-    #time-display { margin-left: auto; font-size: 12px; color: #888; }
+    #toolbar button:hover,
+    #toolbar label.btn:hover {
+      border-color: #aaa;
+    }
+
+    #toolbar button:disabled {
+      opacity: .4;
+      cursor: default;
+    }
+
+    #abs-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #888;
+    }
+
+    #time-display {
+      margin-left: auto;
+      font-size: 12px;
+      color: #888;
+    }
 
     /* workspace: three stacked lanes sharing one time axis */
     #workspace {
@@ -52,39 +75,136 @@
       min-height: 0;
     }
 
-    #wf-lane   { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: ew-resize; }
-    #anno-lane { height: 10vh; min-height: 56px; flex-shrink: 0; position: relative; overflow: hidden;
-                 border-top: 1px solid #333; cursor: crosshair; }
-    #time-lane { height: 2vh; min-height: 20px; flex-shrink: 0; position: relative; overflow: hidden;
-                 border-top: 1px solid #333; cursor: ew-resize; }
+    #wf-lane {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+      cursor: ew-resize;
+    }
 
-    canvas { position: absolute; top: 0; left: 0; }
+    #anno-lane {
+      height: 10vh;
+      min-height: 56px;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      border-top: 1px solid #333;
+      cursor: crosshair;
+    }
+
+    #time-lane {
+      height: 2vh;
+      min-height: 20px;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      border-top: 1px solid #333;
+      cursor: ew-resize;
+    }
+
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    #workspace {
+      touch-action: none;
+    }
+
+    /* hover point marker + ticker tooltip */
+    #dot {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      margin: -5px 0 0 -5px;
+      border: 1px solid #fff;
+      border-radius: 50%;
+      background: red;
+      pointer-events: none;
+      z-index: 11;
+      display: none;
+    }
+
+    #tip {
+      position: fixed;
+      z-index: 100;
+      display: none;
+      pointer-events: none;
+      background: rgba(20, 20, 20, .92);
+      border: 1px solid #555;
+      color: #9f9;
+      font: 11px/1.35 monospace;
+      padding: 6px 8px;
+      white-space: pre;
+    }
 
     /* one playhead across all lanes */
     #playhead {
-      position: absolute; top: 0; bottom: 0; width: 1px;
-      background: #f88; pointer-events: none; z-index: 10; display: none;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #f88;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
     }
 
     #empty {
-      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      color: #444; font-size: 13px; pointer-events: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #444;
+      font-size: 13px;
+      pointer-events: none;
     }
 
     .note-block {
-      position: absolute; top: 6px; height: calc(100% - 12px);
-      background: #1a2a1a; border: 1px solid #4a4; border-radius: 2px; overflow: hidden;
+      position: absolute;
+      top: 6px;
+      height: calc(100% - 12px);
+      background: #1a2a1a;
+      border: 1px solid #4a4;
+      border-radius: 2px;
+      overflow: hidden;
     }
+
     .note-block textarea {
-      width: 100%; height: 100%; background: transparent; border: none; color: #aea;
-      font-family: monospace; font-size: 11px; resize: none; padding: 4px 4px 4px 18px; cursor: text;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      border: none;
+      color: #aea;
+      font-family: monospace;
+      font-size: 11px;
+      resize: none;
+      padding: 4px 4px 4px 18px;
+      cursor: text;
     }
-    .note-block textarea:focus { outline: none; }
+
+    .note-block textarea:focus {
+      outline: none;
+    }
+
     .note-block .close-btn {
-      position: absolute; top: 2px; right: 2px; background: none; border: none;
-      color: #666; cursor: pointer; font-size: 10px; line-height: 1; padding: 0 2px;
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 10px;
+      line-height: 1;
+      padding: 0 2px;
     }
-    .note-block .close-btn:hover { color: #f66; }
+
+    .note-block .close-btn:hover {
+      color: #f66;
+    }
   </style>
 </head>
 
@@ -103,12 +223,15 @@
   <div id="workspace">
     <div id="wf-lane">
       <canvas id="wf-canvas"></canvas>
+      <div id="dot"></div>
       <div id="empty">open an srt file to begin</div>
     </div>
     <div id="anno-lane"></div>
     <div id="time-lane"><canvas id="time-canvas"></canvas></div>
     <div id="playhead"></div>
   </div>
+
+  <div id="tip"></div>
 
   <script>
     // --- state ---
@@ -121,6 +244,8 @@
     let absScale = false;
     let gMin = 0, gMax = 1;
     let cursorMs = 0;
+    let scaleLo = 0, scaleRange = 1;   // current EDA vertical scale (for hover marker)
+    let hover = null;                   // {cx, cy} last mouse position over the EDA lane
     let nextId = 0;
 
     const $ = id => document.getElementById(id);
@@ -245,6 +370,7 @@
       if (visLo === Infinity) return;
       const lo = absScale ? gMin : visLo, hi = absScale ? gMax : visHi;
       const range = (hi - lo) || 1;
+      scaleLo = lo; scaleRange = range;
 
       c.strokeStyle = 'red'; c.lineWidth = 1.5; c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath();
@@ -260,7 +386,7 @@
       c.stroke();
 
       c.fillStyle = '#666'; c.font = '10px monospace';
-      c.textBaseline = 'top';    c.fillText(hi.toFixed(decimals) + ' µS', 4, 3);
+      c.textBaseline = 'top'; c.fillText(hi.toFixed(decimals) + ' µS', 4, 3);
       c.textBaseline = 'bottom'; c.fillText(lo.toFixed(decimals) + ' µS', 4, H - 3);
     }
 
@@ -338,6 +464,7 @@
       renderNotes();
       renderTimeline();
       updatePlayhead();
+      updateTip();
     }
 
     function updatePlayhead() {
@@ -398,6 +525,40 @@
       }
     });
 
+    // --- hover: raw frame ticker ---
+    const tip = $('tip'), dot = $('dot');
+
+    function updateTip() {
+      if (!hover || panStart || noteDrag || !frames.length) { tip.style.display = dot.style.display = 'none'; return; }
+      const r = wfLane.getBoundingClientRect();
+      const ms = xToMs(hover.cx - r.left, wfLane.clientWidth);
+      let i = lowerBound(ms);
+      if (i > 0 && (i === frames.length || ms - frames[i - 1].t_ms < frames[i].t_ms - ms)) i--;
+      const f = frames[i];
+      const x = msToX(f.t_ms, wfLane.clientWidth);
+      if (x < 0 || x > wfLane.clientWidth) { tip.style.display = dot.style.display = 'none'; return; }
+
+      if (f.us === null) dot.style.display = 'none';
+      else {
+        dot.style.display = 'block';
+        dot.style.left = x + 'px';
+        dot.style.top = (wfLane.clientHeight - ((f.us - scaleLo) / scaleRange) * (wfLane.clientHeight - 8) - 4) + 'px';
+      }
+
+      tip.textContent =
+        `{\n  "cue": ${i + 1},\n  "start": "${msToTc(f.t_ms)}",\n  "end": "${msToTc(f.end_ms)}",\n` +
+        `  "t_ms": ${f.t_ms},\n  "uS": ${f.us === null ? 'null' : f.us.toFixed(decimals)}\n}`;
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let tx = hover.cx + 16, ty = hover.cy + 16;
+      if (tx + tw > window.innerWidth - 4) tx = hover.cx - tw - 16;
+      if (ty + th > window.innerHeight - 4) ty = hover.cy - th - 16;
+      tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+    }
+
+    wfLane.addEventListener('mousemove', e => { hover = { cx: e.clientX, cy: e.clientY }; updateTip(); });
+    wfLane.addEventListener('mouseleave', () => { hover = null; updateTip(); });
+
     // --- EDA + timeline lanes: drag to pan ---
     let panStart = null;
 
@@ -436,13 +597,33 @@
       if (e.shiftKey) {
         clampView(viewStart + Math.sign(e.deltaY || e.deltaX) * span * 0.1, span);
       } else {
-        const mouseMs = xToMs(laneX(e), W);
-        const newSpan = Math.min(total, Math.max(2000, span * (e.deltaY > 0 ? 1.15 : 0.87)));
-        const ratio = (mouseMs - viewStart) / span;
-        clampView(mouseMs - ratio * newSpan, newSpan);
+        zoomAt(xToMs(laneX(e), W), e.deltaY > 0 ? 1.15 : 0.87);
       }
       render();
     }, { passive: false });
+
+    function zoomAt(ms, factor) {
+      const span = viewEnd - viewStart;
+      const total = frames[frames.length - 1].t_ms - frames[0].t_ms;
+      const newSpan = Math.min(total, Math.max(2000, span * factor));
+      clampView(ms - ((ms - viewStart) / span) * newSpan, newSpan);
+    }
+
+    // --- block browser/page zoom so it can't fight the track zoom ---
+    // ctrl+wheel and trackpad pinch arrive as wheel events with ctrlKey set
+    window.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+    // ctrl/cmd + / - / 0 zoom the track instead (0 = fit whole session)
+    window.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!['+', '=', '-', '_', '0'].includes(e.key)) return;
+      e.preventDefault();
+      if (!frames.length) return;
+      if (e.key === '0') { viewStart = frames[0].t_ms; viewEnd = frames[frames.length - 1].t_ms; }
+      else zoomAt(cursorMs, (e.key === '-' || e.key === '_') ? 1.4 : 0.7);
+      render();
+    });
+    // Safari pinch
+    for (const t of ['gesturestart', 'gesturechange']) window.addEventListener(t, e => e.preventDefault());
 
     // --- save (params header kept verbatim, frames clean, notes as spanning cues) ---
     saveBtn.onclick = () => {
