@@ -1,8 +1,8 @@
 # Hubbard (hub): technical definition
 
-**Definition.** The hub is a <u>unit of skin resistance</u> based on where a Hubbard electrometer tone arm (TA) sits with the needle at SET when the resistance across the cans is R. It's an application of the Mark V tone arm circuit law, as given in Ralph Hilton's schematics: https://www.cs.cmu.edu/~dst/Secrets/E-Meter/Ralph_Hilton/emeterold.htm
+**Definition.** The hub is a <u>pseudo-unit of skin resistance</u> based on where a Hubbard electrometer tone arm (TA) sits with the needle at SET when the resistance across the cans is R. It's an application of the Mark V tone arm circuit law, as given in Ralph Hilton's schematics: https://www.cs.cmu.edu/~dst/Secrets/E-Meter/Ralph_Hilton/emeterold.htm
 
-**Why?** It's less a real unit - more just a convenient way to use `elron1115` to calculate tone arm position on a genuine e-meter. It also happens to be true that EDA readings of around 3hub (±1hub) are especially crisp and free of jitter.
+**Why?** It's less a real unit and more just a convenient way to use `elron1115` to calculate tone arm position on a genuine e-meter. It also happens to be true that EDA readings of around 3hub (±1hub) are especially crisp and free of jitter.
 
 **Forward law (resistance to hub)**
 

@@ -30,6 +30,9 @@ POST /record/stop   stop and write the .srt                       (idempotent)
 The .srt matches cli/curses-meter.py's: one cue per sample, text = uS (4 decimals) or OPEN for
 no contact. Cue 0, at a negative timestamp, holds the detector params in effect
 (TOML in the cue text; see elron1115.srt_header) so a session can be reproduced.
+With --compress gz (or xz) the finished session is written as x.srt.gz (x.srt.xz) instead; read
+one with zless / zcat / xzcat, or gunzip -k it before handing it to a video player. Recording
+itself is unaffected: samples always stream to the plain .raw.csv first.
 Pick a param profile with --profile (default.elron1115.toml if present); --set
 NAME=VALUE overrides single params on top.
 Samples stream to a .raw.csv first, synced to disk about once a second, so a power
@@ -37,8 +40,11 @@ cut should lose only the last moments. Any leftover .raw.csv is converted to .sr
 the next time this starts. A disk error ends the recording, not the live stream.
 """
 import argparse
+import gzip
 import html
+import io
 import json
+import lzma
 import mimetypes
 import os
 import queue
@@ -78,6 +84,9 @@ ap.add_argument("--origin", default="*",
                      "stop other web pages from reading the stream or starting recordings")
 ap.add_argument("--no-record", action="store_true",
                 help="don't start recording automatically at launch (default: record from startup)")
+ap.add_argument("--compress", choices=("none", "gz", "xz"), default="none",
+                help="compress finished sessions: gz (gzip, ~22%% of original size) or xz (~11%%, "
+                     "slower, still trivial for a session); default none = plain, readable .srt")
 add_profile_args(ap)
 args = ap.parse_args()
 try:
@@ -126,6 +135,21 @@ def sync_dir(path):
         os.close(fd)
 
 
+SRT_SUFFIXES = {"none": ".srt", "gz": ".srt.gz", "xz": ".srt.xz"}
+
+
+def text_writer(raw):
+    """Binary file `raw` -> text writer that compresses per --compress. For gz/xz, closing the
+    writer finishes the stream but leaves `raw` open, so the caller can still fsync it."""
+    if args.compress == "gz":                  # filename="" keeps the .tmp name out of the header
+        z = gzip.GzipFile(filename="", fileobj=raw, mode="wb", compresslevel=9, mtime=0)
+    elif args.compress == "xz":
+        z = lzma.LZMAFile(raw, mode="wb")
+    else:
+        z = raw
+    return io.TextIOWrapper(z, encoding="utf-8", newline="\n")
+
+
 def raw_to_srt(raw_path, end_ms=None):
     """'ms,value' raw log -> .srt. Each cue lasts until the next sample; the last
     lasts until end_ms (or one sample period). -> (srt path or None, cue count)."""
@@ -142,17 +166,21 @@ def raw_to_srt(raw_path, end_ms=None):
                 rows.append((int(ms), val or OPEN))
     if not rows:
         return None, 0
-    srt_path = raw_path[: -len(".raw.csv")] + ".srt"
+    srt_path = raw_path[: -len(".raw.csv")] + SRT_SUFFIXES[args.compress]
     tick = round(1000 / args.hz)
     tmp = srt_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as out:
+    with open(tmp, "wb") as f:
+        out = text_writer(f)
         out.write(header)                              # cue 0: params, before t=0
         for i, (ms, val) in enumerate(rows):
             end = rows[i + 1][0] if i + 1 < len(rows) else (end_ms or ms + tick)
             end = max(end, ms + 1)
             out.write(f"{i + 1}\n{srt_time(ms)} --> {srt_time(end)}\n{val}\n\n")
         out.flush()
-        os.fsync(out.fileno())
+        if args.compress != "none":
+            out.close()                                # writes the gz/xz trailer; f stays open
+        f.flush()
+        os.fsync(f.fileno())                           # fsync the file itself, not the wrapper
     os.replace(tmp, srt_path)                          # whole .srt or none
     sync_dir(os.path.dirname(srt_path))                # before anyone deletes the raw log
     return srt_path, len(rows)
@@ -226,7 +254,7 @@ class Recorder:
             os.makedirs(self.outdir, exist_ok=True)
             base = os.path.join(self.outdir, datetime.now().strftime("%Y%m%d_%H%M%S"))
             stem, n = base, 1
-            while os.path.exists(stem + ".srt") or os.path.exists(stem + ".raw.csv"):
+            while any(os.path.exists(stem + x) for x in (*SRT_SUFFIXES.values(), ".raw.csv")):
                 n += 1
                 stem = f"{base}_{n}"
             self.raw_path = stem + ".raw.csv"

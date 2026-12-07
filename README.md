@@ -5,10 +5,17 @@
 ## Installation/Setup
 
 - Set up your Raspberry Pi for gadget mode and run `bash ./install.sh`
-  - This installs a `.service` file like the template provided, which begins streaming from a `tmux` window on startup
-- Once installed, just connect with USB in gadget mode, boot, and open a web browser
+  - This installs a `.service` file like the `.example` provided, which begins streaming from a `tmux` window on startup
+- Once installed, just connect/boot over USB in gadget mode and open a web browser!
   - `http://elron1115.local:8008/` on Windows
   - `http://10.*.*.1:8008/` on Mac/Linux
+  - Board quality varies considerably: allow 60sec and reboot if necessary.
+
+### Tips for getting great reads
+
+- Use a few drops of pure glycerine or other humectant on the hands to improve conductance.
+- Use a computer with a plastic or insulated case. Touching a metal computer case can cause interference.
+- Use a laptop running from its own battery power. Mains electricity can cause its own distinctive form of interference: visible as a distinct 50-60hz 'wobble' (especially noticeable in glow mode).
 
 ## Diagram
 
@@ -71,3 +78,9 @@
                             │
                        [ Sweat / Skin ]
 ```
+
+## Why?
+
+For those who do practice scientology, this software introduces innovations designed to make processing (particularly solo processing) much easier. I hope someday, in a more tolerant and understanding time, scientologists and their orgs will recognize how helpful these features would be for auditing: automatic TA counter, needle centering, and can-squeeze calibration, plus hands-free display modes, remote streaming and more. Furthermore, the cost and logistics savings from using a virtual meter are undeniable; the bill of materials for `elron1115` is less than US$50 even at retail.
+
+For those who don't practice scientology: electropsychometry is fun! You don't need to endorse L. Ron Hubbard or his beliefs - or even understand them at all - to find enjoyment from electropsychometry. It's easy and fun to play with an e-meter, and to get great reads, with just a little practice.

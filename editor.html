@@ -51,7 +51,7 @@
       cursor: default;
     }
 
-    #abs-label {
+    #abs-label, #gz-label {
       display: flex;
       align-items: center;
       gap: 6px;
@@ -212,10 +212,11 @@
 
   <div id="toolbar">
     <label class="btn">
-      <input type="file" id="file-input" accept=".srt" style="display:none">
-      open srt
+      <input type="file" id="file-input" accept=".srt,.gz,.xz" style="display:none">
+      open srt / srt.gz
     </label>
     <button id="save-btn" disabled>save srt</button>
+    <label id="gz-label" title="gzip the saved file (.srt.gz)"><input type="checkbox" id="gz-check"> gzip</label>
     <label id="abs-label"><input type="checkbox" id="abs-check"> absolute scale</label>
     <div id="time-display">—</div>
   </div>
@@ -224,7 +225,7 @@
     <div id="wf-lane">
       <canvas id="wf-canvas"></canvas>
       <div id="dot"></div>
-      <div id="empty">open an srt file to begin</div>
+      <div id="empty">open an srt or srt.gz file to begin</div>
     </div>
     <div id="anno-lane"></div>
     <div id="time-lane"><canvas id="time-canvas"></canvas></div>
@@ -249,7 +250,7 @@
     let nextId = 0;
 
     const $ = id => document.getElementById(id);
-    const filePicker = $('file-input'), saveBtn = $('save-btn'), absCheck = $('abs-check');
+    const filePicker = $('file-input'), saveBtn = $('save-btn'), absCheck = $('abs-check'), gzCheck = $('gz-check');
     const timeDisplay = $('time-display'), workspace = $('workspace');
     const wfLane = $('wf-lane'), annoLane = $('anno-lane'), timeLane = $('time-lane');
     const wfCanvas = $('wf-canvas'), timeCanvas = $('time-canvas'), playhead = $('playhead');
@@ -321,24 +322,39 @@
     }
 
     // --- load / controls ---
-    filePicker.onchange = e => {
+    // Read a file as text. gzip is detected by its magic bytes (1f 8b), not the extension,
+    // and decompressed natively. xz has no browser decoder, so say so instead of showing garbage.
+    async function readSessionText(file) {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      if (buf[0] === 0x1f && buf[1] === 0x8b) {
+        if (typeof DecompressionStream === 'undefined') throw new Error('this browser cannot open .gz files (no DecompressionStream)');
+        const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return { text: await new Response(stream).text(), gz: true };
+      }
+      if (buf[0] === 0xfd && buf[1] === 0x37 && buf[2] === 0x7a && buf[3] === 0x58 && buf[4] === 0x5a) {
+        throw new Error('xz files cannot be opened in a browser. Run `xz -dk` on it first, or record with --compress gz.');
+      }
+      return { text: new TextDecoder().decode(buf), gz: false };
+    }
+
+    filePicker.onchange = async e => {
       const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const p = parseSRT(ev.target.result);
-        if (!p.frames.some(f => f.us !== null)) return;
-        frames = p.frames; notes = p.notes; header = p.header; decimals = p.maxDec;
-        sessionName = file.name.replace(/\.srt$/i, '');
-        viewStart = frames[0].t_ms;
-        viewEnd = frames[frames.length - 1].t_ms;
-        [gMin, gMax] = minMax(frames);
-        $('empty').style.display = 'none';
-        saveBtn.disabled = false;
-        render();
-      };
-      reader.readAsText(file);
       filePicker.value = '';
+      if (!file) return;
+      let r;
+      try { r = await readSessionText(file); }
+      catch (err) { alert(`Could not open ${file.name}: ${err.message}`); return; }
+      const p = parseSRT(r.text);
+      if (!p.frames.some(f => f.us !== null)) return;
+      frames = p.frames; notes = p.notes; header = p.header; decimals = p.maxDec;
+      sessionName = file.name.replace(/\.(srt\.gz|srt|gz)$/i, '');
+      gzCheck.checked = r.gz;                       // save in the same form it was opened in
+      viewStart = frames[0].t_ms;
+      viewEnd = frames[frames.length - 1].t_ms;
+      [gMin, gMax] = minMax(frames);
+      $('empty').style.display = 'none';
+      saveBtn.disabled = false;
+      render();
     };
 
     absCheck.onchange = () => { absScale = absCheck.checked; render(); };
@@ -626,7 +642,7 @@
     for (const t of ['gesturestart', 'gesturechange']) window.addEventListener(t, e => e.preventDefault());
 
     // --- save (params header kept verbatim, frames clean, notes as spanning cues) ---
-    saveBtn.onclick = () => {
+    saveBtn.onclick = async () => {
       if (!frames.length) return;
       let out = '';
       for (const h of header) out += h + '\n\n';
@@ -639,9 +655,15 @@
         const encoded = n.text.replace(/\n/g, '\\n');
         out += `${idx++}\n${msToTc(n.t0)} --> ${msToTc(n.t1)}\n[${encoded}]${n.read ? ' READ' : ''}\n\n`;
       });
+      let blob = new Blob([out], { type: 'text/plain' }), ext = 'srt';
+      if (gzCheck.checked) {
+        if (typeof CompressionStream === 'undefined') { alert('this browser cannot gzip; untick "gzip" to save plain'); return; }
+        blob = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+        ext = 'srt.gz';
+      }
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([out], { type: 'text/plain' }));
-      a.download = `${sessionName || 'session'}_annotated.srt`;
+      a.href = URL.createObjectURL(blob);
+      a.download = `${sessionName || 'session'}_annotated.${ext}`;
       a.hidden = true;
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
     };
