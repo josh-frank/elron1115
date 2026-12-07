@@ -2,6 +2,7 @@
 """serve.py: cli/curses-meter.py, but it /streams instead of drawing. Data + recording; the UI is index.html.
 
     python3 serve.py                   # serves on :8008, sessions go to sessions/ next to serve.py
+                                       # (the ADS1115 / I2C side lives in read.py)
     curl -N http://raspberrypi.local:8008/stream
 
 GET  /              the GUI (index.html next to this script), same origin as /stream
@@ -56,27 +57,16 @@ from dataclasses import asdict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from smbus2 import SMBus
+import read
 
 from elron1115 import (Detector, Params, add_profile_args, params_from_args,
                        profile_label, srt_header)
-
-ADDR = 0x48                # ADS1115 default (ADDR pin to GND)
-REG_CONV, REG_CONFIG = 0x00, 0x01
-
-# AIN0 vs GND, +/-4.096 V, continuous, 128 SPS, comparator off
-CONFIG = 0x4000 | 0x0200 | 0x0000 | 0x0080 | 0x0003
-LSB = 4.096 / 32768        # volts per count at this gain
-
-R_REF, VCC = 100_000, 3.3
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="0.0.0.0", help="bind address (default all interfaces)")
 ap.add_argument("--port", type=int, default=8008)
 ap.add_argument("--hz", type=float, default=20.0, help="samples per second (default 20)")
-ap.add_argument("--bus", type=int, default=1, help="I2C bus number (default 1)")
-ap.add_argument("--addr", type=lambda s: int(s, 0), default=ADDR,
-                help="ADS1115 address (default 0x48)")
+read.add_args(ap)                                      # --bus, --addr
 ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessions"),
                 help="where recorded .srt sessions go (default: sessions/ next to serve.py)")
 ap.add_argument("--origin", default="*",
@@ -362,28 +352,6 @@ def announce(state):
         send_all(rec_msg(state))
 
 
-def reader():
-    bus = None
-    while True:
-        try:
-            if bus is None:
-                bus = SMBus(args.bus)
-                bus.write_i2c_block_data(args.addr, REG_CONFIG, [CONFIG >> 8, CONFIG & 0xFF])
-                time.sleep(0.02)
-            hi, lo = bus.read_i2c_block_data(args.addr, REG_CONV, 2)   # big-endian
-            v = int.from_bytes([hi, lo], "big", signed=True) * LSB
-            g = (VCC - v) / (v * R_REF) * 1e6 if 0.001 < v < VCC - 0.001 else None
-            publish({"t": round(now(), 3), "v": round(v, 4),
-                     "g": None if g is None else round(g, 4)})
-            time.sleep(1 / args.hz)
-        except OSError:                                # I2C hiccup: report, retry
-            if bus:
-                bus.close()
-            bus = None
-            publish({"t": round(now(), 3), "v": None, "g": None})
-            time.sleep(1)
-
-
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -529,7 +497,7 @@ class Handler(BaseHTTPRequestHandler):
 
 for p in rec.recover():
     print(f"recovered unfinished session -> {p}")
-threading.Thread(target=reader, daemon=True).start()
+threading.Thread(target=read.run, args=(publish, now, args.bus, args.addr, args.hz), daemon=True).start()
 if not args.no_record:
     rec.start()                                        # record from launch; stop it from the GUI
     print("recording started automatically (--no-record to disable)")
