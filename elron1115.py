@@ -13,14 +13,15 @@ PHASIC (det.state): what just happened, over seconds.
   PHASIC_READ  one monotone excursion is open. It closes when the signal gives back
                half of it, stops making progress, or times out. Each one becomes one Event.
 
-TONIC (det.tonic.state): where the level is heading, over about a minute.
+TONIC (det.tonic.state): is it oscillating right now? (hum, waving, floating or dirty needle)
   CANS_OFF     no contact.
-  WARMUP       collecting the first tonic_win_s seconds.
-  LEVEL        no strong trend.
-  TONIC_READ   the level is rising or falling at tonic_open_pct_min or faster; it ends below
-               tonic_close_pct_min, or if the direction flips.
-  The level is the median of the last tonic_win_s seconds and the trend is their median
-  (Theil-Sen) slope, so a brief spike or drop barely moves either one.
+  QUIET        no sustained back-and-forth: still, drifting, or a lone bump.
+  TONIC_READ   at least tonic_turns direction changes, each undoing tonic_swing_pct or more,
+               within tonic_osc_win_s. It ends after tonic_hold_s without another one.
+               The swings need not be regular. Counted on raw samples.
+Separately, det.tonic.trend (%/min) and det.tonic.direction (+1 rising, -1 falling, 0 level)
+say where the level is heading, oscillating or not. Both need tonic_win_s of data first; they
+use a median and a median (Theil-Sen) slope, so a brief spike or drop barely moves them.
 
 det.reads names whichever reads are open: neither, one, or both.
 
@@ -46,8 +47,9 @@ Use:
     ...
     ev = det.feed(t, g)                      # t: seconds (any origin), g: uS or None
     det.state                                # phasic: "CANS_OFF" | "IDLE" | "ARM" | "PHASIC_READ"
-    det.tonic.state                          # "CANS_OFF" | "WARMUP" | "LEVEL" | "TONIC_READ"
-    det.tonic.level_g, det.tonic.trend       # µS and %/min (None until warmed up)
+    det.tonic.state                          # "CANS_OFF" | "QUIET" | "TONIC_READ"
+    det.tonic.level_g, det.tonic.trend       # µS and %/min (None for the first tonic_win_s)
+    det.tonic.direction                      # +1 rising, -1 falling, 0 level
     det.reads                                # e.g. ("TONIC_READ", "PHASIC_READ") or ()
     if ev:                                   # an Event, or None
         ev.as_dict()                         # JSON-ready
@@ -65,7 +67,7 @@ Notes:
     flap the state). A gap in t longer than Params.gap_s sends phasic to IDLE instead (the
     cans may well still be on); tonic only restarts after Params.tonic_gap_s. Losing
     phasic this way throws away any open PHASIC_READ (counted in det.aborted).
-  * Coming back from CANS_OFF starts over (IDLE and WARMUP): new contact, possibly a new person.
+  * Coming back from CANS_OFF starts over (IDLE and QUIET): new contact, possibly a new person.
   * Events appear when a PHASIC_READ CLOSES, i.e. after the fact. Tonic emits no events.
   * Timings were tuned at ~20-50 Hz. The smoothing and rate windows are in seconds
     and work at any rate, but a 0.5 s rate window is only a few samples at 10 Hz.
@@ -81,7 +83,7 @@ from pathlib import Path
 from statistics import median
 
 CANS_OFF, IDLE, ARM, PHASIC_READ = "CANS_OFF", "IDLE", "ARM", "PHASIC_READ"
-WARMUP, LEVEL, TONIC_READ = "WARMUP", "LEVEL", "TONIC_READ"
+QUIET, TONIC_READ = "QUIET", "TONIC_READ"
 
 
 # --- tunables ----------------------------------------------------------------
@@ -105,9 +107,13 @@ class Params:
     cans_on_uS: float = 0.20        # ...and it takes this much to count as on again (hysteresis)
     tonic_win_s: float = 60.0       # tonic level and trend are measured over this long
     tonic_every_s: float = 0.5      # tonic looks at one raw sample this often
-    tonic_open_pct_min: float = 8.0   # trend (%/min, either way) that opens a TONIC_READ
-    tonic_close_pct_min: float = 4.0  # ...and below this it closes
-    tonic_gap_s: float = 10.0       # a longer hole in the data restarts tonic
+    tonic_open_pct_min: float = 8.0   # trend (%/min) that counts as rising or falling
+    tonic_close_pct_min: float = 4.0  # ...and below this it counts as level again
+    tonic_gap_s: float = 10.0       # a longer hole in the data restarts the trend
+    tonic_swing_pct: float = 0.5    # a direction change must undo this much to count
+    tonic_osc_win_s: float = 5.0    # changes are counted over this long
+    tonic_turns: float = 6.0        # this many in the window opens a TONIC_READ
+    tonic_hold_s: float = 2.0       # ...which ends after this long without another
 
 
 HIST_S = 60.0
@@ -167,29 +173,64 @@ def _slope(a, b):
 
 
 class Tonic:
-    """The slow machine. Reads raw samples only; knows nothing about phasic."""
+    """The oscillation machine, plus a slow trend. Reads raw samples only; knows nothing
+    about phasic."""
 
     def __init__(self, params):
         self.p = params
         self.reset()
 
-    def reset(self, state=WARMUP):
+    def reset(self, state=QUIET):
         self.state = state
+        self._reset_swings()
         self.pts = deque()          # (t, log g): raw samples, one every tonic_every_s
         self.slopes = []            # every pairwise slope among pts, kept sorted
         self.since = self.last_t = None
         self.level_g = None         # median µS over the window
         self.trend = None           # %/min
-        self.direction = 0          # of the open TONIC_READ: +1, -1, or 0
+        self.direction = 0          # of the trend: +1, -1, or 0
+
+    def _reset_swings(self):
+        self.ext = None             # log g at the far end of the current swing
+        self.leg = 0                # which way that swing is going
+        self.turns = deque()        # times of recent direction changes
+
+    def _swing(self, t, x):
+        p, turns = self.p, self.turns
+        h = math.log1p(p.tonic_swing_pct / 100)
+        if self.ext is None:
+            self.ext = x
+        elif self.leg == 0:
+            if abs(x - self.ext) >= h:
+                self.leg, self.ext = (1 if x > self.ext else -1), x
+        elif self.leg * (x - self.ext) > 0:
+            self.ext = x
+        elif self.leg * (self.ext - x) >= h:
+            self.leg, self.ext = -self.leg, x
+            turns.append(t)
+        while turns and t - turns[0] > p.tonic_osc_win_s:
+            turns.popleft()
+
+        if self.state == TONIC_READ:
+            if not turns or t - turns[-1] > p.tonic_hold_s:
+                self.state = QUIET
+                turns.clear()
+        elif len(turns) >= p.tonic_turns:
+            self.state = TONIC_READ
 
     def feed(self, t, g):
         """One sample with contact (g in µS)."""
         p = self.p
         if self.state == CANS_OFF:
-            self.state = WARMUP
-        if self.last_t is not None and t - self.last_t > p.tonic_gap_s:
-            self.reset()
+            self.state = QUIET
+        if self.last_t is not None:
+            if t - self.last_t > p.tonic_gap_s:
+                self.reset()
+            elif t - self.last_t > p.gap_s:         # swings can't be counted across a hole
+                self.state = QUIET
+                self._reset_swings()
         self.last_t = t
+        self._swing(t, math.log(g))
         if self.since is None:
             self.since = t
         pts, slopes = self.pts, self.slopes
@@ -211,13 +252,10 @@ class Tonic:
         self.level_g = math.exp(median(x for _, x in pts))
         self.trend = math.expm1(median(slopes) * 60) * 100
         d = 1 if self.trend > 0 else -1
-        if self.state == TONIC_READ:
-            if abs(self.trend) < p.tonic_close_pct_min or d != self.direction:
-                self.state, self.direction = LEVEL, 0
-        elif abs(self.trend) >= p.tonic_open_pct_min:
-            self.state, self.direction = TONIC_READ, d
-        else:
-            self.state = LEVEL
+        if abs(self.trend) >= p.tonic_open_pct_min:
+            self.direction = d
+        elif abs(self.trend) < p.tonic_close_pct_min or d != self.direction:
+            self.direction = 0
 
 
 class Detector:

@@ -13,7 +13,8 @@ GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and a
                     vintage/NAME.html as /NAME
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null, "s": phasic state,
-                         "ts": tonic state, "tr": tonic trend in %/min or null}
+                         "ts": tonic state, "tr": trend in %/min or null,
+                         "td": trend direction 1 / -1 / 0}
                     (g is null when out of range / no contact). New clients get the
                     last 60 s replayed first, then live frames.
                     A second event type, "rec", reports recording state:
@@ -337,6 +338,7 @@ def publish(frame):
     frame["s"] = det.state                             # rides along, so the 60 s replay carries it too
     frame["ts"] = det.tonic.state
     frame["tr"] = None if det.tonic.trend is None else round(det.tonic.trend, 2)
+    frame["td"] = det.tonic.direction
     msg = f"data: {json.dumps(frame, separators=(',', ':'))}\n\n".encode()
     with lock:
         history.append(msg)
