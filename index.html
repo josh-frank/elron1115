@@ -1200,8 +1200,8 @@
     let polyData = [];           // { t (stream ms), g }
     let marks = [];              // { t (stream ms, event start), rebound } dotted lines
 
-    function updatePolygram(g, tMs) {
-      polyData.push({ t: tMs, g });
+    function updatePolygram(g, tMs, ts, tr) {
+      polyData.push({ t: tMs, g, ts, tr });
       const cutoff = tMs - WINDOW_MS;
       let n = 0;
       while (n < polyData.length && polyData[n].t < cutoff) n++;
@@ -1241,6 +1241,18 @@
           ctx.stroke();
         }
         ctx.restore();
+      }
+
+      // tonic strip along the bottom: gray = warming up, orange = TONIC_READ with
+      // conductance rising, blue = falling, nothing = level
+      for (let i = 1; i < polyData.length; i++) {
+        const a = polyData[i - 1], p = polyData[i];
+        if (p.t - a.t > GAP_MS) continue;
+        const color = p.ts === "WARMUP" ? "#888" : p.ts === "TONIC_READ" ? (p.tr > 0 ? "#ef9f27" : "#3b8ee0") : null;
+        if (!color) continue;
+        const x0 = Math.floor(toX(a.t));
+        ctx.fillStyle = color;
+        ctx.fillRect(x0, H - 3, Math.ceil(toX(p.t)) - x0, p.ts === "WARMUP" ? 1 : 3);
       }
 
       ctx.beginPath();
@@ -1490,7 +1502,7 @@
           // a cans-off reading is still a reading: needle, polygram and readouts carry on
           cansOff ? setStatus("live: cans off", "warn") : setStatus("live", "live");
           updateNeedle(d.g, d.t * 1000);
-          updatePolygram(d.g, d.t * 1000);
+          updatePolygram(d.g, d.t * 1000, d.ts, d.tr);
         }
         render();
         if (recOn) recLabel();
