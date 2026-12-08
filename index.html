@@ -535,7 +535,7 @@
     const t = (key, english, vars = {}) =>
       (strings[key] ?? english).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 
-    const LANGS = ["en", "de"];              // add a code here for each new lang/xx.json
+    const LANGS = ["en", "de", "ru"];              // add a code here for each new lang/xx.json
     const dicts = {};
     const originals = new Map();             // built-in English, for keys a file lacks
     const iconSvg = d => {
