@@ -53,5 +53,7 @@
   "status.cans_off": "live: Dosen nicht gehalten",
   "status.live": "live",
   "status.lost": "Verbindung verloren, neuer Versuch",
-  "status.no_data": "keine Daten"
+  "status.no_data": "keine Daten",
+  "label.left": "links",
+  "title.left": "Linkshänder-Meter: Bedienelemente rechts"
 }

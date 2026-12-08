@@ -186,6 +186,23 @@
       color: #ffb43b;
     }
 
+    /* ?left=true: the left-handed meter, tone arm worked with the right hand */
+    .left .strip {
+      grid-template-columns: 33% minmax(0, 1fr) 40%;
+    }
+
+    .left .strip > * {
+      grid-row: 1;
+    }
+
+    .left .sensbox {
+      grid-column: 3;
+    }
+
+    .left .boostbox {
+      grid-column: 1;
+    }
+
     @media (max-width:560px) {
       .case {
         padding: 12px;
@@ -233,6 +250,11 @@
         grid-area: badge;
         align-self: start;
       }
+
+      .left .plate {
+        grid-template-columns: minmax(0, .6fr) minmax(0, .4fr);
+        grid-template-areas: "meter console" "badge console";
+      }
     }
   </style>
 </head>
@@ -268,6 +290,7 @@
 
   <script>
     const $ = id => document.getElementById(id);
+    document.documentElement.classList.toggle("left", new URLSearchParams(location.search).get("left") === "true");
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch (e) { } };
     const at = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];

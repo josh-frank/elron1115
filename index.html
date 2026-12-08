@@ -64,10 +64,14 @@
     main {
       height: 100vh;
       display: flex;
-      flex-flow: column wrap;
+      /* wrap-reverse: in two columns the controls sit left of the meter; stacked, the meter stays on top */
+      flex-flow: column wrap-reverse;
       justify-content: center;
       align-content: center;
     }
+
+    /* left-handed meter: controls to the right */
+    .lefty main { flex-wrap: wrap; }
 
     section {
       width: 340px;
@@ -490,6 +494,7 @@
         </label>
         <label data-i18n-title="title.snap" title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> <span data-i18n="label.snap">snap</span></label>
         <label data-i18n-title="title.physics" title="spring, damping and peg bounce on the needle and drums"><input type="checkbox" id="physics"> <span data-i18n="label.physics">physics</span></label>
+        <label data-i18n-title="title.left" title="left-handed meter: controls on the right"><input type="checkbox" id="left"> <span data-i18n="label.left">left</span></label>
         <button id="theme" class="btn"></button>
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
@@ -1619,6 +1624,22 @@
     render();
     connect();
     loadLang();
+
+    // ── handedness: ?left=true|false wins over the saved checkbox ──
+    const setLeft = on => {
+      document.documentElement.classList.toggle("lefty", on);
+      $("left").checked = on;
+    };
+    let savedLeft = null;
+    try { savedLeft = localStorage.left; } catch (e) { }
+    setLeft((new URLSearchParams(location.search).get("left") ?? savedLeft) === "true");
+    $("left").onchange = e => {
+      save("left", e.target.checked);
+      const url = new URL(location);
+      url.searchParams.delete("left");       // else it would win again on reload
+      history.replaceState(null, "", url);
+      setLeft(e.target.checked);
+    };
   </script>
 
 </body>

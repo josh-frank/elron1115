@@ -227,6 +227,19 @@
         grid-template-columns: minmax(0, 1fr) 11%;
       }
     }
+
+    /* ?left=true: the left-handed meter, tone arm worked with the right hand */
+    @media (min-width: 701px) {
+      .lefty .plate { grid-template-columns: minmax(0, 1.14fr) minmax(0, .86fr); grid-template-areas: "right left" "strip strip"; }
+    }
+    .lefty .strip { grid-template-columns: 12% minmax(0, 1fr); }
+    .lefty .strip > *, .lefty .ctl > * { grid-row: 1; }
+    .lefty .jacks, .lefty #sens { grid-column: 1; }
+    .lefty .ctl, .lefty #scale { grid-column: 2; }
+    .lefty #boost { grid-column: 3; }
+    @media (max-width: 700px) {
+      .lefty .strip { grid-template-columns: 11% minmax(0, 1fr); }
+    }
   </style>
 </head>
 
@@ -279,6 +292,7 @@
 
   <script>
     const $ = id => document.getElementById(id);
+    document.documentElement.classList.toggle("lefty", new URLSearchParams(location.search).get("left") === "true");
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch (e) { } };
     const at = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];

@@ -485,6 +485,22 @@
         /* ...and no wider than the knob, or the knob sits at its left edge */
       }
     }
+
+    /* ?left=true: the left-handed meter, tone arm worked with the right hand */
+    .lefty #tone { left: auto; right: 0; }
+    .lefty #sens { right: auto; left: 0; }
+    .lefty .tabox { right: auto; left: -3%; }
+    @media (min-width: 700px) {
+      .lefty .face { grid-template-columns: minmax(0, .56fr) minmax(0, .44fr); }
+      .lefty .dials { order: 1; }
+      .lefty .front > * { grid-row: 1; }
+      .lefty .badge { grid-column: 2; }
+      .lefty .boostbox { grid-column: 3; }
+      .lefty .boostbox .knob { margin-left: auto; }
+    }
+    @media (max-width: 699px) {
+      .lefty .dials { flex-direction: row-reverse; }
+    }
   </style>
 </head>
 
@@ -536,6 +552,7 @@
 
   <script>
     const $ = id => document.getElementById(id);
+    document.documentElement.classList.toggle("lefty", new URLSearchParams(location.search).get("left") === "true");
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch (e) { } };
     const at = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
