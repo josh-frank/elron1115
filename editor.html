@@ -395,15 +395,15 @@
         const f = frames[i];
         if (f.us === null) { pen = false; continue; }
         const x = msToX(f.t_ms, W);
-        const y = H - ((f.us - lo) / range) * (H - 8) - 4;
+        const y = ((f.us - lo) / range) * (H - 8) + 4;   // inverted: a fall in resistance goes down
         pen ? c.lineTo(x, y) : c.moveTo(x, y);
         pen = true;
       }
       c.stroke();
 
       c.fillStyle = '#666'; c.font = '10px monospace';
-      c.textBaseline = 'top'; c.fillText(hi.toFixed(decimals) + ' µS', 4, 3);
-      c.textBaseline = 'bottom'; c.fillText(lo.toFixed(decimals) + ' µS', 4, H - 3);
+      c.textBaseline = 'top'; c.fillText(lo.toFixed(decimals) + ' µS', 4, 3);
+      c.textBaseline = 'bottom'; c.fillText(hi.toFixed(decimals) + ' µS', 4, H - 3);
     }
 
     // --- timeline lane ---
@@ -558,7 +558,7 @@
       else {
         dot.style.display = 'block';
         dot.style.left = x + 'px';
-        dot.style.top = (wfLane.clientHeight - ((f.us - scaleLo) / scaleRange) * (wfLane.clientHeight - 8) - 4) + 'px';
+        dot.style.top = (((f.us - scaleLo) / scaleRange) * (wfLane.clientHeight - 8) + 4) + 'px';
       }
 
       tip.textContent =

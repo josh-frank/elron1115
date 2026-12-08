@@ -1305,7 +1305,7 @@
       const range = (max + pad - lo) || 1;
 
       const now = polyData[polyData.length - 1].t;
-      const toY = v => H * (1 - (v - lo) / range);
+      const toY = v => H * (v - lo) / range;   // inverted: a fall in resistance goes down
       const toX = t => W * (1 - (now - t) / WINDOW_MS);
 
       // event marks: dotted vertical line where each detected excursion began
