@@ -51,6 +51,7 @@ import lzma
 import mimetypes
 import os
 import queue
+import re
 import threading
 import time
 import urllib.parse
@@ -385,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
             self.vintage_file(path[len("/vintage/"):])
         elif path.count("/") == 1 and path.strip("/") and "." not in path:
             self.vintage_file(path.strip("/") + ".html")      # /mkv -> vintage/mkv.html
+        elif re.fullmatch(r"/lang/[A-Za-z-]+\.json", path):
+            self.gui(os.path.join(os.path.dirname(GUI_PATH), path[1:]))
         else:
             self.send_error(404)
 
