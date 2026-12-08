@@ -12,14 +12,16 @@ GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on eve
 GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
                     vintage/NAME.html as /NAME
 GET  /stream        Server-Sent Events. Default events are samples:
-                        {"t": secs since start, "v": volts, "g": uS or null, "s": detector state}
+                        {"t": secs since start, "v": volts, "g": uS or null, "s": phasic state,
+                         "ts": tonic state, "tr": trend in %/min or null,
+                         "td": trend direction 1 / -1 / 0}
                     (g is null when out of range / no contact). New clients get the
                     last 60 s replayed first, then live frames.
                     A second event type, "rec", reports recording state:
                         {"on": true, "since": t}  or  {"on": false, "saved": "x.srt", "cues": n}
                     It is sent on connect and whenever recording starts or stops.
                     A third, "state", reports the detector's state whenever it changes
-                    (and once on connect):  {"state": "CANS_OFF"|"IDLE"|"ARM"|"READ", "t": secs}
+                    (and once on connect):  {"state": "CANS_OFF"|"IDLE"|"ARM"|"PHASIC_READ", "t": secs}
                     A fourth, "ev", carries each finished detector Event (see
                     elron1115.Event.as_dict) when its READ closes. The last 60 s of them are
                     replayed on connect. Events are never written to recordings.
@@ -334,6 +336,9 @@ def publish(frame):
         print(f"detector error: {e!r}; resetting it")
         det.reset()
     frame["s"] = det.state                             # rides along, so the 60 s replay carries it too
+    frame["ts"] = det.tonic.state
+    frame["tr"] = None if det.tonic.trend is None else round(det.tonic.trend, 2)
+    frame["td"] = det.tonic.direction
     msg = f"data: {json.dumps(frame, separators=(',', ':'))}\n\n".encode()
     with lock:
         history.append(msg)

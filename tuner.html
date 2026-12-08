@@ -6,185 +6,183 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>elron1115 profile tuner</title>
   <style>
+    /* same minimal look as index.html and editor.html */
     :root {
-      --bg: #f6f5f0;
-      --fg: #1d1d1b;
-      --mut: #6a6962;
-      --line: #d6d4c8;
-      --card: #fff;
-      --idle: #b4b2a9;
-      --arm: #1D9E75;
-      --read: #EF9F27;
-      --ev: #C2411B;
-      --raw: #9a988e;
-      --sm: #185FA5
+      color-scheme: dark;
+      --bg: #111;
+      --fg: #ddd;
+      --mut: #888;
+      --faint: #222;
+      --line: #333;
+      --edge: #555;
+      --hi: #aaa;
+      --field: #1a1a1a;
+      --idle: #555;
+      --arm: #4a4;
+      --read: #f44;
+      --ev: #cc4;
+      --raw: #666;
+      --sm: #ddd;
+      --rise: #ef9f27;
+      --fall: #3b8ee0;
+      --osc: #9b59d0;
     }
 
-    @media(prefers-color-scheme:dark) {
-      :root {
-        --bg: #1b1b19;
-        --fg: #ecebe4;
-        --mut: #a3a199;
-        --line: #3a3a36;
-        --card: #242422;
-        --idle: #5F5E5A;
-        --arm: #5DCAA5;
-        --read: #EF9F27;
-        --ev: #F0997B;
-        --raw: #6d6b64;
-        --sm: #85B7EB
-      }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f4f4;
+      --fg: #222;
+      --mut: #666;
+      --faint: #e4e4e4;
+      --line: #ccc;
+      --edge: #aaa;
+      --hi: #555;
+      --field: #fff;
+      --idle: #aaa;
+      --arm: #17751a;
+      --read: #d11;
+      --ev: #806600;
+      --raw: #999;
+      --sm: #222;
     }
 
-    * {
-      box-sizing: border-box
-    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
-      margin: 0;
-      padding: 16px;
       background: var(--bg);
       color: var(--fg);
-      font: 14px/1.45 system-ui, sans-serif;
-      max-width: 1000px;
-      margin-inline: auto
+      font-family: monospace;
+      margin: 0;
     }
 
-    h1 {
-      font-size: 18px;
-      font-weight: 500;
-      margin: 0 0 2px
+    #toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
     }
 
-    .sub {
+    #theme { margin-left: auto; }
+
+    main { padding: 0 12px 24px; }
+
+    .btn,
+    input[type=text],
+    input[type=number],
+    select {
+      font-family: monospace;
+      font-size: 12px;
+      border: 1px solid var(--edge);
+      border-radius: 4px;
+      padding: 4px 10px;
+    }
+
+    .btn {
+      background: none;
       color: var(--mut);
-      margin: 0 0 12px
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      border-color: var(--hi);
+      color: var(--fg);
+    }
+
+    input[type=text],
+    input[type=number],
+    select {
+      background: var(--field);
+      color: var(--fg);
+    }
+
+    input:focus-visible,
+    select:focus-visible,
+    .btn:focus-visible {
+      outline: 1px solid var(--hi);
+    }
+
+    input[type=range] { accent-color: var(--mut); }
+
+    .info,
+    .legend,
+    .bar label {
+      color: var(--mut);
+      font-size: 12px;
     }
 
     canvas {
       width: 100%;
-      height: 300px;
+      height: 320px;
       display: block;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      cursor: grab;
-      touch-action: pan-y
+      border-bottom: 1px solid var(--line);
+      cursor: ew-resize;
+      touch-action: pan-y;
     }
 
-    canvas:active {
-      cursor: grabbing
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 10px 0;
+    }
+
+    #pos {
+      flex: 1;
+      min-width: 160px;
     }
 
     .legend {
       display: flex;
-      gap: 14px;
       flex-wrap: wrap;
-      color: var(--mut);
-      font-size: 12px;
-      margin: 6px 0 10px
+      gap: 14px;
+      margin: 8px 0;
     }
 
     .legend i {
       display: inline-block;
       width: 10px;
       height: 10px;
-      border-radius: 2px;
       margin-right: 5px;
-      vertical-align: -1px
+      vertical-align: -1px;
     }
 
     #evs {
-      font: 12px ui-monospace, monospace;
+      font-size: 12px;
       color: var(--mut);
       max-height: 10em;
       overflow: auto;
-      margin-bottom: 12px;
-      white-space: pre-wrap
+      white-space: pre-wrap;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 6px 0;
     }
 
-    #evs div {
-      padding: 1px 0
-    }
-
-    #evs .ev {
-      cursor: pointer
-    }
-
-    #evs .ev:hover {
-      color: var(--fg)
-    }
-
-    .info {
-      color: var(--mut);
-      font-size: 12px
-    }
-
-    .bar {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 12px
-    }
-
-    .bar label {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      color: var(--mut)
-    }
-
-    button,
-    input[type=text],
-    select {
-      font: inherit;
-      padding: 6px 10px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--card);
-      color: var(--fg)
-    }
-
-    button {
-      cursor: pointer
-    }
-
-    button.go {
-      background: var(--sm);
-      color: var(--bg);
-      border-color: var(--sm)
-    }
-
-    button:focus-visible,
-    input:focus-visible,
-    select:focus-visible {
-      outline: 2px solid var(--sm);
-      outline-offset: 1px
-    }
-
-    #pos {
-      flex: 1;
-      min-width: 160px
-    }
+    #evs:empty { display: none; }
+    #evs .ev { cursor: pointer; }
+    #evs .ev:hover { color: var(--fg); }
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 14px
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 12px;
     }
 
     fieldset {
       border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 8px 12px 10px;
+      border-radius: 4px;
       margin: 0;
-      background: var(--card)
+      padding: 4px 12px 8px;
+      min-width: 0;
     }
 
     legend {
+      color: var(--mut);
+      font-size: 12px;
       padding: 0 6px;
-      color: var(--mut)
     }
 
     .row {
@@ -192,82 +190,67 @@
       grid-template-columns: 1fr 74px;
       gap: 2px 8px;
       padding: 6px 0;
-      border-top: 1px solid var(--line)
+      border-top: 1px solid var(--faint);
     }
 
-    .row:first-of-type {
-      border-top: 0
-    }
-
-    .row b {
-      font: 500 13px ui-monospace, monospace
-    }
+    .row:first-of-type { border-top: 0; }
+    .row b { font-weight: normal; font-size: 12px; }
 
     .row small {
-      grid-column: 1/3;
+      grid-column: 1 / 3;
       color: var(--mut);
-      font-size: 12px
+      font-size: 11px;
     }
 
     .row input[type=range] {
       width: 100%;
-      grid-column: 1
+      grid-column: 1;
     }
 
     .row input[type=number] {
       width: 74px;
-      font: inherit;
-      padding: 3px 6px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--bg);
-      color: var(--fg)
-    }
-
-    .na {
-      color: var(--mut);
-      font-size: 11px;
-      font-weight: 400
+      padding: 2px 6px;
     }
   </style>
 </head>
 
 <body>
-  <h1>elron1115 profile tuner</h1>
-  <p class="sub">Open a recorded <code>.srt</code> session and see what a profile does with it: where READs open and
-    close, and which events survive. Move a slider and the detector reruns on your data.</p>
-  <div class="bar">
-    <button class="go" id="open">Open .srt…</button><input type="file" id="file" accept=".srt,.txt,text/plain" hidden>
-    <span class="info" id="info">or drop a file anywhere on the page</span>
-    <button id="useRec" hidden></button>
+  <div id="toolbar">
+    <button class="btn" id="open">open srt / srt.gz</button><input type="file" id="file" accept=".srt,.gz,.txt" hidden>
+    <button class="btn" id="useRec" hidden></button>
+    <span class="info" id="info">or drop a recording anywhere on the page</span>
+    <button class="btn" id="theme"></button>
   </div>
-  <canvas id="cv"></canvas>
-  <div class="bar" style="margin-top:8px">
-    <label>Window <select id="win">
-        <option value="30">30 s</option>
-        <option value="60">1 min</option>
-        <option value="120" selected>2 min</option>
-        <option value="300">5 min</option>
-        <option value="600">10 min</option>
-        <option value="0">All</option>
-      </select></label>
-    <input type="range" id="pos" min="0" max="1000" value="0" aria-label="scroll through the recording">
-  </div>
-  <div class="legend">
-    <span><i style="background:var(--idle)"></i>IDLE / no contact</span><span><i
-        style="background:var(--arm)"></i>ARM</span><span><i style="background:var(--read)"></i>READ</span>
-    <span><i style="background:var(--raw)"></i>raw µS</span><span><i
-        style="background:var(--sm)"></i>smoothed</span><span><i style="background:var(--ev)"></i>t_start / peak /
-      t_end</span>
-    <span>drag the plot to pan · click an event to jump to it</span>
-  </div>
-  <div id="evs"></div>
-  <div class="bar">
-    <label>Profile name <input type="text" id="name" value="cans" size="12"></label>
-    <button class="go" id="save">Save .elron1115.toml</button>
-    <button id="reset">Reset to defaults</button>
-  </div>
-  <div class="grid" id="grid"></div>
+  <main>
+    <canvas id="cv"></canvas>
+    <div class="bar">
+      <label>window <select id="win">
+          <option value="30">30 s</option>
+          <option value="60">1 min</option>
+          <option value="120" selected>2 min</option>
+          <option value="300">5 min</option>
+          <option value="600">10 min</option>
+          <option value="0">all</option>
+        </select></label>
+      <input type="range" id="pos" min="0" max="1000" value="0" aria-label="scroll through the recording">
+    </div>
+    <div class="legend">
+      <span>phasic: <i style="background:var(--idle)"></i>IDLE / no contact <i style="background:var(--arm)"></i>ARM <i
+          style="background:var(--read)"></i>PHASIC_READ</span>
+      <span>tonic: <i style="background:var(--rise)"></i>rising <i style="background:var(--fall)"></i>falling <i
+          style="background:var(--osc)"></i>level</span>
+      <span><i style="background:var(--raw)"></i>raw µS <i style="background:var(--sm)"></i>smoothed <i
+          style="background:var(--ev)"></i>events</span>
+      <span>drag the plot to pan · click a line below to jump to it</span>
+    </div>
+    <div id="evs"></div>
+    <div class="bar">
+      <label>profile name <input type="text" id="name" value="cans" size="12"></label>
+      <button class="btn" id="save">save .elron1115.toml</button>
+      <button class="btn" id="reset">reset to defaults</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
 
   <script>
     const GROUPS = [
@@ -277,7 +260,8 @@
         ["min_rate_pct_s", 1.0, 0.1, 10, 0.1, "must be moving at least this fast (drift is ~0.25)"],
         ["rate_win_s", 0.5, 0.1, 2, 0.05, "window for the peak-speed measurement"],
         ["gap_s", 1.0, 0.2, 5, 0.1, "a hole in the data longer than this = lost contact"],
-        ["slow_tau_s", 60.0, 5, 300, 1, "slow baseline, logged/displayed as context only", "na"]]],
+        ["cans_off_uS", 0.15, 0, 2, 0.01, "below this the cans are off"],
+        ["cans_on_uS", 0.2, 0, 2, 0.01, "...and it takes this much to count as on again"]]],
       ["dynamics: how the signal behaves", [
         ["settle_s", 3.0, 0.5, 10, 0.1, "signal must be flat this long before arming"],
         ["onset_window_s", 12.0, 1, 30, 0.5, "how far back to look for where a change began"],
@@ -287,17 +271,69 @@
       ["events: what counts as one", [
         ["start_pct", 6.0, 1, 20, 0.5, "drawdown/drawup that opens a READ"],
         ["min_amp_pct", 8.0, 1, 30, 0.5, "smaller events are discarded"],
-        ["rebound_gap_s", 1.0, 0.2, 5, 0.1, "\"starts at the previous peak\" tolerance (flag only)"]]]];
+        ["rebound_gap_s", 1.0, 0.2, 5, 0.1, "\"starts at the previous peak\" tolerance (flag only)"]]],
+      ["tonic: is it oscillating?", [
+        ["tonic_swing_pct", 0.5, 0.05, 5, 0.05, "a direction change must undo this much to count"],
+        ["tonic_osc_win_s", 5.0, 1, 30, 0.5, "changes are counted over this long"],
+        ["tonic_turns", 6.0, 2, 20, 1, "this many in the window opens a TONIC_READ"],
+        ["tonic_hold_s", 2.0, 0.5, 10, 0.1, "...which ends after this long without another"]]],
+      ["tonic: rising or falling (color only)", [
+        ["tonic_win_s", 60.0, 10, 300, 5, "level and trend are measured over this long"],
+        ["tonic_every_s", 0.5, 0.25, 2, 0.05, "the trend looks at one raw sample this often"],
+        ["tonic_open_pct_min", 8.0, 1, 30, 0.5, "trend (%/min) that counts as rising or falling"],
+        ["tonic_close_pct_min", 4.0, 0.5, 20, 0.5, "...and below this it counts as level again"],
+        ["tonic_gap_s", 10.0, 1, 60, 1, "a longer hole in the data restarts the trend"]]]];
     const DEF = {}, P = {}; GROUPS.forEach(g => g[1].forEach(p => { DEF[p[0]] = p[1]; P[p[0]] = p[1] }));
     const HIST_S = 60, IDLE = 0, ARM = 1, READ = 2;
 
     // first index whose key is >= q (arr sorted by key)
     function lb(arr, q, key = v => v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (key(arr[m]) < q) lo = m + 1; else hi = m } return lo }
 
+    // A port of elron1115.Tonic. Codes per sample: 0 off, 1 level, 2 rising, 3 falling.
+    function makeTonic(P) {
+      let osc, ext, leg, turns, pts, slopes, since, lastT, dir;
+      const swingReset = () => { ext = null; leg = 0; turns = [] };
+      const reset = () => { osc = false; swingReset(); pts = []; slopes = []; since = lastT = null; dir = 0 };
+      const slope = (a, b) => (b[1] - a[1]) / (b[0] - a[0]);
+      const median = a => { const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 };
+      function swing(t, x) {
+        const h = Math.log1p(P.tonic_swing_pct / 100);
+        if (ext === null) ext = x;
+        else if (leg === 0) { if (Math.abs(x - ext) >= h) { leg = x > ext ? 1 : -1; ext = x } }
+        else if (leg * (x - ext) > 0) ext = x;
+        else if (leg * (ext - x) >= h) { leg = -leg; ext = x; turns.push(t) }
+        while (turns.length && t - turns[0] > P.tonic_osc_win_s) turns.shift();
+        if (osc) { if (!turns.length || t - turns[turns.length - 1] > P.tonic_hold_s) { osc = false; turns = [] } }
+        else if (turns.length >= P.tonic_turns) osc = true
+      }
+      function feed(t, g) {
+        if (lastT !== null) {
+          if (t - lastT > P.tonic_gap_s) reset();
+          else if (t - lastT > P.gap_s) { osc = false; swingReset() }
+        }
+        lastT = t; const x = Math.log(g); swing(t, x);
+        if (since === null) since = t;
+        if (pts.length && t - pts[pts.length - 1][0] < Math.max(P.tonic_every_s, 0.1)) return;
+        const now = [t, x];
+        while (pts.length && t - pts[0][0] > P.tonic_win_s) {
+          const old = pts.shift(); for (const q of pts) slopes.splice(lb(slopes, slope(old, q)), 1)
+        }
+        for (const q of pts) { const s = slope(q, now); slopes.splice(lb(slopes, s), 0, s) }
+        pts.push(now);
+        if (t - since < P.tonic_win_s || !slopes.length) return;
+        const trend = Math.expm1(median(slopes) * 60) * 100, d = trend > 0 ? 1 : -1;
+        if (Math.abs(trend) >= P.tonic_open_pct_min) dir = d;
+        else if (Math.abs(trend) < P.tonic_close_pct_min || d !== dir) dir = 0
+      }
+      reset();
+      return { feed, reset, code: () => !osc ? 0 : dir > 0 ? 2 : dir < 0 ? 3 : 1 }
+    }
+
     // A port of elron1115.Detector.feed + flush, run over a whole recording.
     // T: sample times (s). G: conductance in µS, NaN = no contact.
     function detect(P, T, G) {
-      let st, hist, xs, lastT, ev = null, floorT, prev, aborted = 0;
+      let st, hist, xs, lastT, ev = null, floorT, prev, aborted = 0, off = false;
+      const tonic = makeTonic(P), tstates = new Uint8Array(T.length);
       const out = [], states = new Uint8Array(T.length), smooth = new Float64Array(T.length).fill(NaN);
       const toIdle = () => { if (ev) aborted++; st = IDLE; hist = []; xs = null; lastT = null; ev = null; floorT = null; prev = null }; toIdle();
       const xAt = (pts, tq) => { let lo = 0, hi = pts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m][0] <= tq) lo = m + 1; else hi = m } return pts[Math.max(lo - 1, 0)][1] };
@@ -335,7 +371,10 @@
       }
       for (let i = 0; i < T.length; i++) {
         const t = T[i], g = G[i];
-        if (!(g > 0)) { toIdle(); continue }                       // no contact: back to IDLE, like feed(None)
+        if (!(g > 0) || g < (off ? Math.max(P.cans_on_uS, P.cans_off_uS) : P.cans_off_uS)) {   // cans off
+          off = true; toIdle(); tonic.reset(); continue
+        }
+        off = false; tonic.feed(t, g); tstates[i] = tonic.code();
         if (lastT !== null && t - lastT > P.gap_s) toIdle();           // a hole in the data
         const dt = lastT === null ? 0 : Math.max(t - lastT, 1e-6), x = Math.log(g);
         if (xs === null) xs = x; else xs += (x - xs) * (1 - Math.exp(-dt / P.smooth_tau_s));
@@ -347,7 +386,7 @@
         if (r) out.push(r); states[i] = st; smooth[i] = Math.exp(xs)
       }
       if (st === READ && lastT !== null) { const r = close(lastT, hist, false); if (r) out.push(r) }
-      return { events: out, states, smooth, aborted }
+      return { events: out, states, tstates, smooth, aborted }
     }
 
     // ---- .srt: one cue per sample (text = µS or OPEN); cue 0 at a negative time holds the params as TOML
@@ -378,7 +417,7 @@
     const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     let S = null, R = null, viewLen = 120, viewStart = 0;
     const curLen = () => S ? (viewLen ? Math.min(viewLen, S.dur) : S.dur) : 0;
-    const fmtT = (t, dp = 0) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(dp) };
+    const fmtT = (t, dp = 0) => { t = +t.toFixed(dp); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(dp) };
 
     function run() {
       if (!S) { R = null; return }
@@ -387,12 +426,28 @@
       const sum = document.createElement('div');
       sum.textContent = `${R.events.length} event${R.events.length === 1 ? '' : 's'}` + (R.aborted ? ` · ${R.aborted} READ${R.aborted === 1 ? '' : 's'} dropped when contact was lost` : '');
       evEl.appendChild(sum);
+      const stretches = [];
+      for (let i = 0, a = null; i <= S.T.length; i++) {
+        const on = i < S.T.length && R.tstates[i] > 0;
+        if (on && a === null) a = S.T[i];
+        if (!on && a !== null) { stretches.push([a, S.T[Math.min(i, S.T.length - 1)]]); a = null }
+      }
       R.events.forEach((e, i) => {
         const d = document.createElement('div'); d.className = 'ev';
         d.textContent = `#${i + 1} ${e.d > 0 ? 'up  ' : 'down'} start ${fmtT(e.t_start, 1)}  peak ${fmtT(e.t_peak, 1)}  end ${fmtT(e.t_end, 1)}  amp ${e.amp > 0 ? '+' : ''}${e.amp.toFixed(1)}%  ${e.rate.toFixed(1)}%/s  ${e.pre_g.toFixed(3)}→${e.peak_g.toFixed(3)} µS${e.rebound ? '  rebound' : ''}`;
         d.onclick = () => { viewStart = e.t_peak - curLen() / 2; draw() };
         evEl.appendChild(d)
-      })
+      });
+      const total = stretches.reduce((n, [a, b]) => n + b - a, 0);
+      const head = document.createElement('div');
+      head.textContent = `${stretches.length} tonic stretch${stretches.length === 1 ? '' : 'es'} · ${total.toFixed(0)} s oscillating`;
+      evEl.appendChild(head);
+      for (const [a, b] of stretches) {
+        const d = document.createElement('div'); d.className = 'ev';
+        d.textContent = `tonic ${fmtT(a, 1)} – ${fmtT(b, 1)}`;
+        d.onclick = () => { viewStart = (a + b) / 2 - curLen() / 2; draw() };
+        evEl.appendChild(d)
+      }
     }
 
     function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p }
@@ -400,9 +455,9 @@
     function draw() {
       const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr;
       const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const W = r.width, H = r.height; c.font = '11px system-ui';
+      const W = r.width, H = r.height; c.font = '11px monospace';
       if (!S) { c.fillStyle = css('--mut'); c.textAlign = 'center'; c.fillText('Open a .srt recording to begin', W / 2, H / 2); return }
-      const L = 52, Rr = W - 12, Tp = 36, B = H - 26, len = curLen();
+      const L = 52, Rr = W - 12, Tp = 56, B = H - 26, len = curLen();
       viewStart = Math.min(Math.max(viewStart, S.t0), Math.max(S.t0, S.t1 - len));
       const a = viewStart, b = a + len, i0 = lb(S.T, a), i1 = Math.min(lb(S.T, b), S.T.length);
       pos.disabled = len >= S.dur; pos.value = len >= S.dur ? 0 : Math.round((a - S.t0) / (S.dur - len) * 1000);
@@ -415,15 +470,18 @@
       c.textAlign = 'right'; for (let v = Math.ceil(lo / ys) * ys; v <= hi; v += ys) { c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(Rr, Y(v)); c.stroke(); c.fillText(v.toFixed(yd), L - 6, Y(v) + 4) }
       const xs_ = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(s => s / len * (Rr - L) >= 80) || 3600;
       c.textAlign = 'center'; for (let t = Math.ceil(a / xs_) * xs_; t <= b; t += xs_)c.fillText(fmtT(t), X(t), H - 8);
-      // state band
-      const col = [css('--idle'), css('--arm'), css('--read')];
-      if (i1 > i0) {
-        let rs = i0;
-        for (let i = i0 + 1; i <= i1; i++)if (i === i1 || R.states[i] !== R.states[rs]) {
+      // state bands: phasic on top, tonic under it
+      const band = (arr, col, y, label) => {
+        c.fillStyle = css('--mut'); c.textAlign = 'right'; c.fillText(label, L - 6, y + 10);
+        c.fillStyle = css('--faint'); c.fillRect(L, y, Rr - L, 12);
+        for (let rs = i0, i = i0 + 1; i <= i1; i++) if (i === i1 || arr[i] !== arr[rs]) {
           const x0 = X(Math.max(S.T[rs], a)), x1 = i < S.T.length ? X(Math.min(S.T[i], b)) : X(S.t1);
-          c.fillStyle = col[R.states[rs]]; c.fillRect(x0, 10, Math.max(x1 - x0, 1), 14); rs = i
+          if (col[arr[rs]]) { c.fillStyle = col[arr[rs]]; c.fillRect(x0, y, Math.max(x1 - x0, 1), 12) }
+          rs = i
         }
-      }
+      };
+      band(R.states, [css('--idle'), css('--arm'), css('--read')], 8, 'phasic');
+      band(R.tstates, [null, css('--osc'), css('--rise'), css('--fall')], 24, 'tonic');
       c.save(); c.beginPath(); c.rect(L, 0, Rr - L, H); c.clip();
       const stride = Math.max(1, Math.floor((i1 - i0) / ((Rr - L) * 2)));
       const line = (arr, color, w) => {
@@ -431,7 +489,7 @@
         for (let i = i0; i < i1; i += stride) { const v = arr[i]; if (!(v > 0)) { pen = false; continue } const x = X(S.T[i]), y = Y(v); pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true }
         c.strokeStyle = color; c.lineWidth = w; c.stroke()
       };
-      line(S.G, css('--raw'), 1); line(R.smooth, css('--sm'), 2);
+      line(S.G, css('--raw'), 1); line(R.smooth, css('--sm'), 1.5);
       c.strokeStyle = css('--ev'); c.fillStyle = css('--ev'); c.textAlign = 'center';
       for (const e of R.events) {
         if (e.t_end < a || e.t_start > b) continue;
@@ -447,7 +505,11 @@
     // ---- loading
     async function load(file) {
       if (!file) return;
-      const d = parseSrt(await file.text());
+      let d;
+      try {
+        const head = new Uint8Array(await file.slice(0, 2).arrayBuffer()), gz = head[0] === 0x1f && head[1] === 0x8b;
+        d = parseSrt(gz ? await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await file.text());
+      } catch (e) { info.textContent = `could not read ${file.name}`; return }
       if (!d || d.T.length < 2) { info.textContent = `no samples found in ${file.name}`; return }
       const t0 = d.T[0], t1 = d.T[d.T.length - 1];
       let open = 0; for (const g of d.G) if (!(g > 0)) open++;
@@ -496,7 +558,7 @@
       let s = `# ${name}.elron1115.toml: detector tunables for elron1115\n# Every key is a field of Params. Anything omitted falls back to the dataclass default.\n# All values are floats (write 2.0, not 2).\n`;
       for (const [title, ps] of GROUPS) {
         s += `\n# --- ${title} ${'-'.repeat(Math.max(3, 76 - title.length))}\n`;
-        for (const p of ps) s += `${p[0].padEnd(15)} = ${f(P[p[0]]).padEnd(6)} # ${p[5]}\n`
+        for (const p of ps) s += `${p[0].padEnd(19)} = ${f(P[p[0]]).padEnd(6)} # ${p[5]}\n`
       }
       return s
     }
@@ -505,6 +567,18 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toml(name)], { type: 'text/plain' }));
       a.download = name + '.elron1115.toml'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     };
+    // theme: same rule and saved choice as index.html
+    const themeBtn = document.getElementById('theme');
+    const hour = new Date().getHours();
+    let theme = hour >= 7 && hour < 19 ? 'light' : 'dark';
+    try { if (['light', 'dark'].includes(localStorage.theme)) theme = localStorage.theme } catch (e) { }
+    function applyTheme() {
+      document.documentElement.dataset.theme = theme;
+      themeBtn.textContent = theme === 'light' ? '☼' : '☾';
+      themeBtn.title = theme === 'light' ? 'switch to dark' : 'switch to light';
+    }
+    themeBtn.onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; try { localStorage.theme = theme } catch (e) { } applyTheme(); draw() };
+    applyTheme();
     addEventListener('resize', draw); draw();
   </script>
 </body>
