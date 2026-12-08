@@ -380,6 +380,15 @@
     .toast-dismiss:hover {
       color: var(--c888);
     }
+    #lang { position: relative; }
+    #lang summary { list-style: none; display: flex; padding: 4px 8px; }
+    #lang summary::-webkit-details-marker { display: none; }
+    #lang svg { fill: none; stroke: currentColor; flex: none; }
+    #lang-list { position: absolute; bottom: calc(100% + 4px); right: 0; z-index: 20;
+      display: flex; flex-direction: column; gap: 4px; padding: 4px;
+      background: var(--c111); border: 1px solid var(--c555); border-radius: 4px; }
+    #lang-list button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    #lang-list button[aria-current="true"] { color: var(--cddd); border-color: var(--caaa); }
   </style>
 </head>
 
@@ -424,54 +433,54 @@
 
       <div class="controls">
         <div class="ta">
-          tone (scroll): <span id="ta-unit">µS</span>
+          <span data-i18n="label.tone">tone (scroll):</span> <span id="ta-unit">µS</span>
           <div class="ta-row">
-            <button class="btn" id="ta-dn2" title="tone arm: lower fast (hold to repeat)">−−</button>
-            <button class="btn" id="ta-dn" title="tone arm: lower (hold to repeat)">−</button>
-            <input id="ta" type="number" step="any" aria-label="tone arm">
-            <button class="btn" id="ta-up" title="tone arm: raise (hold to repeat)">+</button>
-            <button class="btn" id="ta-up2" title="tone arm: raise fast (hold to repeat)">++</button>
+            <button class="btn" id="ta-dn2" data-i18n-title="title.ta-dn2" title="tone arm: lower fast (hold to repeat)">−−</button>
+            <button class="btn" id="ta-dn" data-i18n-title="title.ta-dn" title="tone arm: lower (hold to repeat)">−</button>
+            <input id="ta" type="number" step="any" data-i18n-aria-label="aria.tone" aria-label="tone arm">
+            <button class="btn" id="ta-up" data-i18n-title="title.ta-up" title="tone arm: raise (hold to repeat)">+</button>
+            <button class="btn" id="ta-up2" data-i18n-title="title.ta-up2" title="tone arm: raise fast (hold to repeat)">++</button>
           </div>
         </div>
         <div class="ta">
-          sensitivity (zoom): <span class="val" id="sens-v">—</span>
+          <span data-i18n="label.sensitivity">sensitivity (zoom):</span> <span class="val" id="sens-v">—</span>
           <div class="ta-row">
-            <button class="btn" id="sens-dn2" title="sensitivity: lower fast (hold to repeat)">−−</button>
-            <button class="btn" id="sens-dn" title="sensitivity: lower (hold to repeat)">−</button>
-            <input id="sens" type="number" step="any" min="0.01" max="5" value="2" aria-label="sensitivity">
-            <button class="btn" id="sens-up" title="sensitivity: raise (hold to repeat)">+</button>
-            <button class="btn" id="sens-up2" title="sensitivity: raise fast (hold to repeat)">++</button>
+            <button class="btn" id="sens-dn2" data-i18n-title="title.sens-dn2" title="sensitivity: lower fast (hold to repeat)">−−</button>
+            <button class="btn" id="sens-dn" data-i18n-title="title.sens-dn" title="sensitivity: lower (hold to repeat)">−</button>
+            <input id="sens" type="number" step="any" min="0.01" max="5" value="2" data-i18n-aria-label="aria.sensitivity" aria-label="sensitivity">
+            <button class="btn" id="sens-up" data-i18n-title="title.sens-up" title="sensitivity: raise (hold to repeat)">+</button>
+            <button class="btn" id="sens-up2" data-i18n-title="title.sens-up2" title="sensitivity: raise fast (hold to repeat)">++</button>
           </div>
         </div>
       </div>
 
       <div id="src">
         <input id="pi" placeholder="raspberrypi.local:8008" spellcheck="false">
-        <button id="go" class="btn">connect</button>
+        <button id="go" class="btn" data-i18n="button.go">connect</button>
       </div>
 
-      <div id="st">connecting</div>
+      <div id="st" data-i18n="status.connecting">connecting</div>
 
       <div id="menus">
-        <label>display
+        <label><span data-i18n="label.display">display</span>
           <select id="disp">
-            <option value="needle">needle</option>
-            <option value="needle-glow">needle glow</option>
-            <option value="needle-fill">needle fill</option>
-            <option value="needle-shadow">needle shadow</option>
-            <option value="glow">LED glow</option>
-            <option value="fill">LED fill</option>
-            <option value="drums">drums</option>
+            <option value="needle" data-i18n="option.needle">needle</option>
+            <option value="needle-glow" data-i18n="option.needle-glow">needle glow</option>
+            <option value="needle-fill" data-i18n="option.needle-fill">needle fill</option>
+            <option value="needle-shadow" data-i18n="option.needle-shadow">needle shadow</option>
+            <option value="glow" data-i18n="option.glow">LED glow</option>
+            <option value="fill" data-i18n="option.fill">LED fill</option>
+            <option value="drums" data-i18n="option.drums">drums</option>
           </select>
         </label>
-        <label>scale
+        <label><span data-i18n="label.scale">scale</span>
           <select id="scale">
-            <option value="off">off</option>
+            <option value="off" data-i18n="option.off">off</option>
             <option value="abs">S/Ω</option>
             <option value="pct">% Δ</option>
           </select>
         </label>
-        <label>units
+        <label><span data-i18n="label.units">units</span>
           <select id="units">
             <option value="u">µS</option>
             <option value="n">nS</option>
@@ -479,12 +488,16 @@
             <option value="h">hub</option>
           </select>
         </label>
-        <label title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> snap</label>
-        <label title="spring, damping and peg bounce on the needle and drums"><input type="checkbox" id="physics"> physics</label>
+        <label data-i18n-title="title.snap" title="keep the tone arm and dial ticks on a round grid"><input type="checkbox" id="snap"> <span data-i18n="label.snap">snap</span></label>
+        <label data-i18n-title="title.physics" title="spring, damping and peg bounce on the needle and drums"><input type="checkbox" id="physics"> <span data-i18n="label.physics">physics</span></label>
         <button id="theme" class="btn"></button>
         <button id="rec" class="btn">● rec</button>
-        <button id="squeeze" class="btn">squeeze</button>
-        <button id="center" class="btn">center</button>
+        <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
+        <button id="center" class="btn" data-i18n="button.center">center</button>
+        <details id="lang">
+          <summary class="btn" aria-label="language">🌐</summary>
+          <div id="lang-list"></div>
+        </details>
         <!-- github logo link -->
         <a href="https://github.com/josh-frank/elron1115" target="_blank">
           <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true"
@@ -516,6 +529,75 @@
     const NEEDLE_HALF_DEG = 60;   // needle sweep each side of 12 o'clock: 60 = 10 to 2
     const MINUS = "\u2212";
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+    // ── language: lang/xx.json over the English built into this page ──
+    let strings = {};
+    const t = (key, english, vars = {}) =>
+      (strings[key] ?? english).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
+
+    const LANGS = ["en", "de", "ru"];              // add a code here for each new lang/xx.json
+    const dicts = {};
+    const originals = new Map();             // built-in English, for keys a file lacks
+    const iconSvg = d => {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+      for (const [k, v] of [["width", 9], ["height", 15], ["viewBox", "0 0 9 15"], ["aria-hidden", "true"]]) svg.setAttribute(k, v);
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+      return svg;
+    };
+
+    function useLang(code) {
+      strings = dicts[code];
+      $("lang").querySelector("summary").replaceChildren(iconSvg(strings.icon));
+      for (const b of $("lang-list").children) b.setAttribute("aria-current", b.lang === code);
+      document.documentElement.lang = code;
+      for (const [data, attr] of [["i18n", null], ["i18n-title", "title"], ["i18n-aria-label", "aria-label"]]) {
+        for (const el of document.querySelectorAll(`[data-${data}]`)) {
+          const key = el.getAttribute(`data-${data}`), id = data + key;
+          if (!originals.has(id)) originals.set(id, attr ? el.getAttribute(attr) : el.textContent);
+          const v = strings[key] ?? originals.get(id);
+          if (attr) el.setAttribute(attr, v); else el.textContent = v;
+        }
+      }
+      applyTheme();                          // redraw what script has already set
+      recLabel();
+      setStatus(...status);
+      if (squeezeArmed) $("squeeze").textContent = t("button.squeeze_now", "squeeze cans now…");
+    }
+
+    async function loadLang() {
+      await Promise.all(LANGS.map(async code => {
+        try {
+          const r = await fetch(`lang/${code}.json`);
+          if (r.ok) dicts[code] = await r.json();
+        } catch (e) { }
+      }));
+      for (const code of LANGS.filter(c => dicts[c])) {
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.lang = code;
+        b.append(iconSvg(dicts[code].icon), dicts[code].name);
+        b.onclick = () => {
+          save("lang", code);
+          const url = new URL(location);
+          url.searchParams.delete("lang");   // else it would win again on reload
+          history.replaceState(null, "", url);
+          $("lang").open = false;
+          useLang(code);
+        };
+        $("lang-list").appendChild(b);
+      }
+      let saved = null;
+      try { saved = localStorage.lang; } catch (e) { }
+      const want = new URLSearchParams(location.search).get("lang") || saved || navigator.language || "en";
+      const code = want.split("-")[0].toLowerCase();
+      const pick = dicts[code] ? code : "en";
+      if (dicts[pick]) useLang(pick);
+    }
+
+    document.addEventListener("click", e => { if (!$("lang").contains(e.target)) $("lang").open = false; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") $("lang").open = false; });
 
     // ── persisted menu choices ──
     function load(k, d, ok) {
@@ -552,7 +634,7 @@
       pal = PALETTES[theme];
       document.documentElement.dataset.theme = theme;
       $("theme").textContent = theme === "light" ? "☼" : "☾";
-      $("theme").title = theme === "light" ? "switch to dark" : "switch to light";
+      $("theme").title = theme === "light" ? t("theme.to_dark", "switch to dark") : t("theme.to_light", "switch to light");
     }
     applyTheme();
     $("theme").onclick = () => {
@@ -1310,7 +1392,7 @@
       add("span", "toast-label", label);
       if (meta) add("span", "toast-meta", meta);
       const btn = add("button", "toast-dismiss", "×");
-      btn.title = "dismiss";
+      btn.title = t("toast.dismiss", "dismiss");
       btn.onclick = () => hideToast(kind);
       $("toasts").appendChild(el);
       toasts[kind] = { el, timer: setTimeout(() => hideToast(kind), ms) };
@@ -1319,9 +1401,9 @@
     const showNote = (text, cls) => popToast("note", NOTE_MS, "note " + (cls || ""), text);
 
     function recLabel() {
-      if (!recOn) { $("rec").textContent = "● rec"; return; }
+      if (!recOn) { $("rec").textContent = "● " + t("button.rec", "rec"); return; }
       const s = Math.max(0, Math.floor(streamT - (recSince || 0)));
-      $("rec").textContent = `● rec ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      $("rec").textContent = `● ${t("button.rec", "rec")} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     }
 
     function applyRec(s) {
@@ -1330,9 +1412,9 @@
       $("rec").classList.toggle("rec-on", recOn);
       recLabel();
       if (s.error) {
-        showNote("recording failed: " + s.error, "bad");
+        showNote(t("note.rec_failed", "recording failed: {error}", { error: s.error }), "bad");
       } else if (!recOn && "cues" in s) {
-        showNote(s.saved ? `saved ${s.saved} on the Pi (${s.cues} cues)` : "recording empty, nothing saved");
+        showNote(s.saved ? t("note.saved", "saved {file} on the Pi ({cues} cues)", { file: s.saved, cues: s.cues }) : t("note.rec_empty", "recording empty, nothing saved"));
       }
     }
 
@@ -1343,7 +1425,7 @@
         if (!r.ok) throw new Error("HTTP " + r.status);
         applyRec(await r.json());
       } catch (e) {
-        showNote("record failed: " + e.message, "bad");
+        showNote(t("note.record_failed", "record failed: {error}", { error: e.message }), "bad");
       }
     }
     $("rec").onclick = toggleRec;
@@ -1370,10 +1452,10 @@
     function autoCenter() {
       const last = polyData.length ? polyData[polyData.length - 1].t : 0;
       const g = polyData.filter(p => p.t >= last - 1500).map(p => p.g);
-      if (g.length < 3) { showNote("auto-center needs a live reading with contact", "bad"); return; }
+      if (g.length < 3) { showNote(t("note.center_no_contact", "auto-center needs a live reading with contact"), "bad"); return; }
       const [start] = squeezeFracs();
       setRef(refFor(medianOf(g), start));
-      showNote(`centered: resting reading set at ${Math.round(start * 100)}% of the dial`);
+      showNote(t("note.centered", "centered: resting reading set at {pct}% of the dial", { pct: Math.round(start * 100) }));
     }
     $("center").onclick = autoCenter;
 
@@ -1383,16 +1465,16 @@
       squeezeArmed = false;
       clearTimeout(squeezeTimer);
       $("squeeze").classList.remove("armed");
-      $("squeeze").textContent = "squeeze";
+      $("squeeze").textContent = t("button.squeeze", "squeeze");
     }
 
     function squeezeToggle() {
       if (squeezeArmed) { squeezeCancel(); return; }
-      if (polyData.length < 10) { showNote("auto-squeeze needs a live reading with contact", "bad"); return; }
+      if (polyData.length < 10) { showNote(t("note.squeeze_no_contact", "auto-squeeze needs a live reading with contact"), "bad"); return; }
       squeezeArmed = true;
       squeezeT = streamT;
       $("squeeze").classList.add("armed");
-      $("squeeze").textContent = "squeeze cans now…";
+      $("squeeze").textContent = t("button.squeeze_now", "squeeze cans now…");
       squeezeTimer = setTimeout(squeezeFinish, AUTO_SQUEEZE_WINDOW_S * 1000);
     }
     $("squeeze").onclick = squeezeToggle;
@@ -1407,16 +1489,16 @@
         if (rise ? g - lo > rise.hi - rise.lo : g > lo) rise = { lo, hi: g };
       }
       if (sm.length < 10 || !rise || (rise.hi / rise.lo - 1) * 100 < AUTO_SQUEEZE_MIN_PCT) {
-        showNote("no squeeze seen: sit still, squeeze firmly, let go, then try again", "bad");
+        showNote(t("note.no_squeeze", "no squeeze seen: sit still, squeeze firmly, let go, then try again"), "bad");
         return;
       }
       const [start, sweep] = squeezeFracs();
-      if (sweep <= 0) { showNote("auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP", "bad"); return; }
+      if (sweep <= 0) { showNote(t("note.squeeze_config", "auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP"), "bad"); return; }
       const span = rise.hi - rise.lo;
       setSens(2 * sweep / span);
       setRef(refFor(rise.lo, start));
       const got = span * sensitivity / 2;    // less than asked if Sensitivity hit its limit
-      showNote(`set up: squeeze +${((rise.hi / rise.lo - 1) * 100).toFixed(0)}% swept ${Math.round(got * 100)}% of the dial`);
+      showNote(t("note.set_up", "set up: squeeze +{rise}% swept {swept}% of the dial", { rise: ((rise.hi / rise.lo - 1) * 100).toFixed(0), swept: Math.round(got * 100) }));
     }
 
     // ── events: toast + polygram mark ──
@@ -1432,7 +1514,7 @@
       const rate = inR ? toR(ev.direction * ev.rate_pct_s) : ev.direction * ev.rate_pct_s;
       popToast("read", TOAST_MS, ev.rebound ? "rebound" : "",
         `${amp > 0 ? "▲" : "▼"} ${pctStr(amp)}`,
-        `${ev.duration.toFixed(1)} s · ${rateStr(rate)} %/s` + (ev.rebound ? " · rebound" : ""));
+        `${ev.duration.toFixed(1)} s · ${rateStr(rate)} %/s` + (ev.rebound ? " · " + t("toast.rebound", "rebound") : ""));
     }
 
     function onEvent(ev) {
@@ -1447,8 +1529,11 @@
     let es = null;
     let lastRx = 0;
 
-    function setStatus(text, cls) {
-      $("st").textContent = text;
+    let status = ["status.connecting", "connecting"];
+    function setStatus(key, english, cls) {
+      status = [key, english, cls];
+      $("st").removeAttribute("data-i18n");
+      $("st").textContent = t(key, english);
       $("st").className = cls || "";
     }
 
@@ -1481,12 +1566,12 @@
       if (es) es.close();
       resetState();
       lastRx = 0;
-      setStatus("connecting", "warn");
+      setStatus("status.connecting", "connecting", "warn");
 
       es = new EventSource(base + "/stream");
 
       // the server replays the last 60 s on every (re)connect, so start clean
-      es.onopen = () => { resetState(); setStatus("connected", "live"); };
+      es.onopen = () => { resetState(); setStatus("status.connected", "connected", "live"); };
 
       es.onmessage = e => {
         const d = JSON.parse(e.data);
@@ -1495,10 +1580,10 @@
         lastG = d.g;
         cansOff = d.s === "CANS_OFF";            // absent on an older server: stays false
         if (d.g == null) {
-          setStatus("no contact / out of range", "warn");
+          setStatus("status.no_contact", "no contact / out of range", "warn");
         } else {
           // a cans-off reading is still a reading: needle, polygram and readouts carry on
-          cansOff ? setStatus("live: cans off", "warn") : setStatus("live", "live");
+          cansOff ? setStatus("status.cans_off", "live: cans off", "warn") : setStatus("status.live", "live", "live");
           updateNeedle(d.g, d.t * 1000);
           updatePolygram(d.g, d.t * 1000, d.ts, d.td);
         }
@@ -1514,7 +1599,7 @@
       });
       es.addEventListener("ev", e => onEvent(JSON.parse(e.data)));
 
-      es.onerror = () => setStatus("stream lost, retrying", "bad");
+      es.onerror = () => setStatus("status.lost", "stream lost, retrying", "bad");
     }
 
     // address: ?pi=host:port, else last used, else default
@@ -1528,11 +1613,12 @@
 
     // a frozen needle must never look like a flat signal
     setInterval(() => {
-      if (lastRx && performance.now() - lastRx > 2000) setStatus("no data", "bad");
+      if (lastRx && performance.now() - lastRx > 2000) setStatus("status.no_data", "no data", "bad");
     }, 500);
 
     render();
     connect();
+    loadLang();
   </script>
 
 </body>
