@@ -380,6 +380,15 @@
     .toast-dismiss:hover {
       color: var(--c888);
     }
+    #lang { position: relative; }
+    #lang summary { list-style: none; display: flex; padding: 4px 8px; }
+    #lang summary::-webkit-details-marker { display: none; }
+    #lang svg { fill: none; stroke: currentColor; flex: none; }
+    #lang-list { position: absolute; bottom: calc(100% + 4px); right: 0; z-index: 20;
+      display: flex; flex-direction: column; gap: 4px; padding: 4px;
+      background: var(--c111); border: 1px solid var(--c555); border-radius: 4px; }
+    #lang-list button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    #lang-list button[aria-current="true"] { color: var(--cddd); border-color: var(--caaa); }
   </style>
 </head>
 
@@ -485,6 +494,10 @@
         <button id="rec" class="btn">● rec</button>
         <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
         <button id="center" class="btn" data-i18n="button.center">center</button>
+        <details id="lang">
+          <summary class="btn" aria-label="language">🌐</summary>
+          <div id="lang-list"></div>
+        </details>
         <!-- github logo link -->
         <a href="https://github.com/josh-frank/elron1115" target="_blank">
           <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true"
@@ -522,21 +535,28 @@
     const t = (key, english, vars = {}) =>
       (strings[key] ?? english).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 
-    async function loadLang() {
-      let saved = null;
-      try { saved = localStorage.lang; } catch (e) { }
-      const want = new URLSearchParams(location.search).get("lang") || saved || navigator.language || "en";
-      const code = want.split("-")[0].toLowerCase();
-      try {
-        const r = await fetch(`lang/${encodeURIComponent(code)}.json`);
-        if (!r.ok) return;                   // no such file: stay in built-in English
-        strings = await r.json();
-      } catch (e) { return; }
+    const LANGS = ["en", "de"];              // add a code here for each new lang/xx.json
+    const dicts = {};
+    const originals = new Map();             // built-in English, for keys a file lacks
+    const iconSvg = d => {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+      for (const [k, v] of [["width", 9], ["height", 15], ["viewBox", "0 0 9 15"], ["aria-hidden", "true"]]) svg.setAttribute(k, v);
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+      return svg;
+    };
+
+    function useLang(code) {
+      strings = dicts[code];
+      $("lang").querySelector("summary").replaceChildren(iconSvg(strings.icon));
+      for (const b of $("lang-list").children) b.setAttribute("aria-current", b.lang === code);
       document.documentElement.lang = code;
       for (const [data, attr] of [["i18n", null], ["i18n-title", "title"], ["i18n-aria-label", "aria-label"]]) {
         for (const el of document.querySelectorAll(`[data-${data}]`)) {
-          const v = strings[el.getAttribute(`data-${data}`)];
-          if (v === undefined) continue;
+          const key = el.getAttribute(`data-${data}`), id = data + key;
+          if (!originals.has(id)) originals.set(id, attr ? el.getAttribute(attr) : el.textContent);
+          const v = strings[key] ?? originals.get(id);
           if (attr) el.setAttribute(attr, v); else el.textContent = v;
         }
       }
@@ -545,6 +565,39 @@
       setStatus(...status);
       if (squeezeArmed) $("squeeze").textContent = t("button.squeeze_now", "squeeze cans now…");
     }
+
+    async function loadLang() {
+      await Promise.all(LANGS.map(async code => {
+        try {
+          const r = await fetch(`lang/${code}.json`);
+          if (r.ok) dicts[code] = await r.json();
+        } catch (e) { }
+      }));
+      for (const code of LANGS.filter(c => dicts[c])) {
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.lang = code;
+        b.append(iconSvg(dicts[code].icon), dicts[code].name);
+        b.onclick = () => {
+          save("lang", code);
+          const url = new URL(location);
+          url.searchParams.delete("lang");   // else it would win again on reload
+          history.replaceState(null, "", url);
+          $("lang").open = false;
+          useLang(code);
+        };
+        $("lang-list").appendChild(b);
+      }
+      let saved = null;
+      try { saved = localStorage.lang; } catch (e) { }
+      const want = new URLSearchParams(location.search).get("lang") || saved || navigator.language || "en";
+      const code = want.split("-")[0].toLowerCase();
+      const pick = dicts[code] ? code : "en";
+      if (dicts[pick]) useLang(pick);
+    }
+
+    document.addEventListener("click", e => { if (!$("lang").contains(e.target)) $("lang").open = false; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") $("lang").open = false; });
 
     // ── persisted menu choices ──
     function load(k, d, ok) {
