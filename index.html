@@ -66,6 +66,7 @@
       display: flex;
       /* wrap-reverse: in two columns the controls sit left of the meter; stacked, the meter stays on top */
       flex-flow: column wrap-reverse;
+      gap: 1em;
       justify-content: center;
       align-content: center;
     }
@@ -675,7 +676,10 @@
     // tick step = 2 / (sensitivity * TICKS) uS, and TICKS is 6
     const gridsPerTick = () => Math.max(1, Math.round(1 / (3 * sensitivity * SNAP_GRID)));
 
-    let sensitivity = 2;
+    let sensitivity = (() => {                                // survives reloads, like ref
+      try { const v = parseFloat(localStorage.sens); return v > 0 ? v : 2; } catch (e) { return 2; }
+    })();
+    $("sens").value = +sensitivity.toFixed(3);
     function setSens(x) {
       const el = $("sens");
       const min = parseFloat(el.min), max = parseFloat(el.max);
@@ -686,6 +690,7 @@
         sensitivity = 1 / (3 * n * SNAP_GRID);
       } else sensitivity = clamp(x, min, max);
       el.value = +sensitivity.toFixed(3);
+      save("sens", sensitivity);
       placeNeedle();
       render();
     }
