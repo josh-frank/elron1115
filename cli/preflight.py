@@ -46,24 +46,29 @@ CONTACT_WAIT, SETTLE_S, REST_S, SQUEEZE_S = 15.0, 3.0, 6.0, 12.0
 
 # --- sources ------------------------------------------------------------------
 def stream_frames(url):
-    """Yield (t, g) from the SSE /stream. Drops the 60 s replay that comes on connect."""
+    """Open the SSE /stream now (so errors surface now), return a generator of (t, g).
+    Drops the 60 s replay that comes on connect."""
     req = urllib.request.urlopen(url, timeout=10)
-    t_open, event = time.monotonic(), None
-    for raw in req:
-        line = raw.decode("utf-8", "replace").strip()
-        if line.startswith("event:"):
-            event = line[6:].strip()
-        elif line.startswith("data:"):
-            ev, event = event, None
-            if ev is not None:                     # rec / state / ev events: not samples
-                continue
-            if time.monotonic() - t_open < 1.5:    # replay burst
-                continue
-            try:
-                f = json.loads(line[5:])
-            except ValueError:
-                continue
-            yield f["t"], f.get("g")
+    t_open = time.monotonic()
+
+    def gen():
+        event = None
+        for raw in req:
+            line = raw.decode("utf-8", "replace").strip()
+            if line.startswith("event:"):
+                event = line[6:].strip()
+            elif line.startswith("data:"):
+                ev, event = event, None
+                if ev is not None:                     # rec / state / ev events: not samples
+                    continue
+                if time.monotonic() - t_open < 1.5:    # replay burst
+                    continue
+                try:
+                    f = json.loads(line[5:])
+                except ValueError:
+                    continue
+                yield f["t"], f.get("g")
+    return gen()
 
 
 def sim_frames(kind, hz=20.0):
@@ -230,7 +235,9 @@ def main():
         try:
             frames, live = stream_frames(a.url), True
         except OSError as e:
-            sys.exit(f"can't open {a.url}: {e}\n(is serve.py / the elron1115 service running?)")
+            sys.exit(f"can't open {a.url}: {e}\n"
+                     "Is the Pi reachable and the service running? From another machine, pass "
+                     "--url http://elron1115.local:8008/stream (localhost is only right on the Pi itself).")
 
     phase, t0, wall0 = "contact", None, time.monotonic()
     got = 0
