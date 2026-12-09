@@ -394,6 +394,54 @@
       background: var(--c111); border: 1px solid var(--c555); border-radius: 4px; }
     #lang-list button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
     #lang-list button[aria-current="true"] { color: var(--cddd); border-color: var(--caaa); }
+
+    /* ── menu: hamburger + modal ── */
+    #burger {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 201;            /* above the scrim, so it can close the modal too */
+      line-height: 1;
+      padding: 4px 10px;
+    }
+
+    #modal {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(0, 0, 0, 0.6);   /* the scrim swallows every mouse event behind it */
+    }
+
+    #modal-box {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: min(320px, 90vmin);
+      height: min(320px, 90vmin);
+      box-sizing: border-box;
+      background: var(--c1a1a1a);
+      border: 1px solid var(--c555);
+      border-radius: 6px;
+      padding: 16px;
+      overflow: auto;
+    }
+
+    #modal-x {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      background: none;
+      border: none;
+      color: var(--c888);
+      font-family: monospace;
+      font-size: 1.2em;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    #modal-x:hover {
+      color: var(--cddd);
+    }
   </style>
 </head>
 
@@ -526,6 +574,15 @@
     </section>
 
   </main>
+
+  <button id="burger" class="btn" aria-label="menu" aria-expanded="false" aria-controls="modal" data-i18n-aria-label="aria.menu">☰</button>
+
+  <div id="modal" hidden>
+    <div id="modal-box" role="dialog" aria-modal="true" aria-label="menu" data-i18n-aria-label="aria.menu">
+      <button id="modal-x" aria-label="close" data-i18n-aria-label="aria.close">×</button>
+      <!-- stuff moves in here -->
+    </div>
+  </div>
 
   <div id="toasts" role="status"></div>
 
@@ -1645,6 +1702,16 @@
       history.replaceState(null, "", url);
       setLeft(e.target.checked);
     };
+
+    // ── menu modal ──
+    function setModal(open) {
+      $("modal").hidden = !open;
+      $("burger").setAttribute("aria-expanded", open);
+      $("burger").textContent = open ? "×" : "☰";
+    }
+    $("burger").onclick = () => setModal($("modal").hidden);
+    $("modal-x").onclick = () => setModal(false);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") setModal(false); });
   </script>
 
 </body>

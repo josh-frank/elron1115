@@ -9,13 +9,12 @@
 - Once installed, just connect/boot over USB in gadget mode and open a web browser!
   - `http://elron1115.local:8008/` on Windows
   - `http://10.*.*.1:8008/` on Mac/Linux
-  - Board quality varies considerably: allow 60sec and reboot if necessary.
 
 ### Tips for getting great reads
 
 - Use a few drops of pure glycerine or other humectant on the hands to improve conductance.
 - Use a computer with a plastic or insulated case. Touching a metal computer case can cause interference.
-- Use a laptop running from its own battery power. Mains electricity can cause its own distinctive form of interference: visible as a distinct 50-60hz 'wobble' (especially noticeable in glow mode).
+- Use a laptop running from its own battery power. Mains electricity can cause its own distinctive form of interference: visible as a distinct 'wobbling' sine wave (especially noticeable in glow mode).
 
 ## Diagram
 
