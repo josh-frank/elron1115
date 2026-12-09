@@ -11,6 +11,11 @@ GET  /vintage/      index of the vintage GUIs: every .html in the vintage/ direc
 GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on every request
 GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
                     vintage/NAME.html as /NAME
+GET  /editor        the session editor (editor.html next to this script)
+GET  /sessions      JSON list of the saved sessions in <outdir> (finished .srt / .srt.gz / .srt.xz)
+GET  /sessions/X    one saved session, streamed as bytes (an .xz is decompressed on the way out).
+                    Read-only: the browser never writes to <outdir>, only the recorder does.
+                    These routes send no CORS headers and refuse a public-name Host header.
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null, "s": phasic state,
                          "ts": tonic state, "tr": trend in %/min or null,
@@ -46,6 +51,7 @@ import argparse
 import gzip
 import html
 import io
+import ipaddress
 import json
 import lzma
 import mimetypes
@@ -89,6 +95,7 @@ except (ValueError, FileNotFoundError) as e:
 PROFILE = profile_label(args.profile)
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+EDITOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor.html")
 VINTAGE_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage"))
 T0 = time.monotonic()
 
@@ -358,6 +365,57 @@ def announce(state):
         send_all(rec_msg(state))
 
 
+# ---- saved sessions: list and read them (the editor's sidebar). Read-only. -------------
+SESSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.srt(?:\.gz|\.xz)?")
+CHUNK = 64 * 1024
+
+
+def list_sessions():
+    """Finished sessions in outdir, newest first. A recording in progress is a .raw.csv, so it
+    isn't listed until it is stopped."""
+    out = []
+    try:
+        names = os.listdir(args.outdir)
+    except OSError:
+        return out
+    for n in names:
+        full = session_path(n)                         # same check as reading: no symlinks out
+        if full and os.path.isfile(full):
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            out.append({"name": n, "size": st.st_size, "mtime": int(st.st_mtime)})
+    out.sort(key=lambda s: (s["mtime"], s["name"]), reverse=True)
+    return out
+
+
+def session_path(name):
+    """Full path of a saved session by plain filename, or None (no subfolders, no symlinks out)."""
+    if not SESSION_RE.fullmatch(name):
+        return None
+    root = os.path.realpath(args.outdir)
+    full = os.path.realpath(os.path.join(root, name))
+    return full if os.path.dirname(full) == root else None
+
+
+def xz_chunks(f):
+    """Decompress an open .xz file a piece at a time: a session can be big and the Pi is small."""
+    d = lzma.LZMADecompressor()
+    for raw in iter(lambda: f.read(CHUNK), b""):
+        out = d.decompress(raw, CHUNK)
+        while True:
+            if out:
+                yield out
+            if d.eof or d.needs_input:
+                break
+            out = d.decompress(b"", CHUNK)
+        if d.eof:
+            break
+    if not d.eof:
+        raise lzma.LZMAError("truncated .xz file")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -380,6 +438,10 @@ class Handler(BaseHTTPRequestHandler):
             self.stream()
         elif path in ("/", "/index.html"):
             self.gui(GUI_PATH)
+        elif path == "/editor":
+            self.gui(EDITOR_PATH)
+        elif path == "/sessions" or path.startswith("/sessions/"):
+            self.sessions_get(path)
         elif path in ("/vintage", "/vintage/"):
             self.vintage_index()
         elif path.startswith("/vintage/"):
@@ -390,6 +452,70 @@ class Handler(BaseHTTPRequestHandler):
             self.gui(os.path.join(os.path.dirname(GUI_PATH), path[1:]))
         else:
             self.send_error(404)
+
+    # ---- /sessions: same-origin only (no CORS headers), and only for IPs / .local / bare names ----
+    def host_ok(self):
+        """Refuse DNS rebinding: a rebound page arrives with a public domain name in Host."""
+        h = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+        if not h:
+            return False
+        try:
+            ipaddress.ip_address(h)
+            return True
+        except ValueError:
+            return "." not in h or h.endswith(".local")
+
+    def reply_json(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def sessions_get(self, path):
+        if not self.host_ok():
+            self.reply_json(403, {"error": "refused: unexpected Host header"})
+            return
+        if path == "/sessions":
+            self.reply_json(200, {"sessions": list_sessions()})
+            return
+        name = path[len("/sessions/"):]
+        full = session_path(name)
+        if not full or not os.path.isfile(full):
+            self.reply_json(404, {"error": "no such session"})
+            return
+        try:
+            f = open(full, "rb")
+        except OSError as e:
+            self.reply_json(500, {"error": f"could not read {name}: {e}"})
+            return
+        with f:
+            try:
+                if name.endswith(".xz"):               # browsers can't read xz: hand over plain .srt
+                    size = sum(len(c) for c in xz_chunks(f))   # first pass: exact length, and any error
+                    f.seek(0)                                  # shows up now, as a clean 500
+                    chunks = xz_chunks(f)
+                else:
+                    size = os.fstat(f.fileno()).st_size
+                    chunks = iter(lambda: f.read(CHUNK), b"")
+            except (OSError, lzma.LZMAError) as e:
+                self.reply_json(500, {"error": f"could not read {name}: {e}"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")   # never Content-Encoding: gzip
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                for c in chunks:
+                    self.wfile.write(c)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except (OSError, lzma.LZMAError):          # file changed mid-send: the short body tells the client
+                self.close_connection = True
 
     def vintage_file(self, rel):
         """Serve rel from inside vintage/ and nowhere else (.. and symlinks out are refused)."""
@@ -513,6 +639,7 @@ srv = ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
 print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
 print(f"gui        -> http://{args.host}:{args.port}/")
+print(f"editor     -> http://{args.host}:{args.port}/editor")
 print(f"vintage    -> http://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
 print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
