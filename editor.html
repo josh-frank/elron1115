@@ -205,6 +205,36 @@
     .note-block .close-btn:hover {
       color: #f66;
     }
+
+    /* selection: a tint across every lane, with draggable edges on the EDA lane */
+    #sel-tint {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(90, 160, 255, .16);
+      border-left: 1px solid #6af;
+      border-right: 1px solid #6af;
+      pointer-events: none;
+      z-index: 9;
+      display: none;
+    }
+
+    .sel-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 9px;
+      margin-left: -4px;
+      cursor: ew-resize;
+      z-index: 12;
+      display: none;
+    }
+
+    #sel-info {
+      font-size: 12px;
+      color: #6af;
+      white-space: nowrap;
+    }
   </style>
 </head>
 
@@ -216,6 +246,11 @@
       open srt / srt.gz
     </label>
     <button id="save-btn" disabled>save srt</button>
+    <button id="cut-btn" disabled title="Delete the selection and close the gap (Delete)">cut</button>
+    <button id="crop-btn" disabled title="Keep only the selection (times restart at 0)">crop</button>
+    <button id="undo-btn" disabled title="Ctrl/Cmd+Z">undo</button>
+    <button id="redo-btn" disabled title="Ctrl/Cmd+Shift+Z">redo</button>
+    <span id="sel-info"></span>
     <label id="gz-label" title="gzip the saved file (.srt.gz)"><input type="checkbox" id="gz-check"> gzip</label>
     <label id="abs-label"><input type="checkbox" id="abs-check"> absolute scale</label>
     <div id="time-display">—</div>
@@ -225,10 +260,13 @@
     <div id="wf-lane">
       <canvas id="wf-canvas"></canvas>
       <div id="dot"></div>
+      <div class="sel-handle" id="sel-h-a"></div>
+      <div class="sel-handle" id="sel-h-b"></div>
       <div id="empty">open an srt or srt.gz file to begin</div>
     </div>
     <div id="anno-lane"></div>
     <div id="time-lane"><canvas id="time-canvas"></canvas></div>
+    <div id="sel-tint"></div>
     <div id="playhead"></div>
   </div>
 
@@ -248,12 +286,18 @@
     let scaleLo = 0, scaleRange = 1;   // current EDA vertical scale (for hover marker)
     let hover = null;                   // {cx, cy} last mouse position over the EDA lane
     let nextId = 0;
+    let sel = null;                     // {a, b} selected range in ms, or null
+    let selDrag = null;                 // {fixed} while a selection edge is being dragged
+    let undoStack = [], redoStack = []; // snapshots of {frames, notes}
+    const MIN_SEL_MS = 100;
 
     const $ = id => document.getElementById(id);
     const filePicker = $('file-input'), saveBtn = $('save-btn'), absCheck = $('abs-check'), gzCheck = $('gz-check');
     const timeDisplay = $('time-display'), workspace = $('workspace');
     const wfLane = $('wf-lane'), annoLane = $('anno-lane'), timeLane = $('time-lane');
     const wfCanvas = $('wf-canvas'), timeCanvas = $('time-canvas'), playhead = $('playhead');
+    const cutBtn = $('cut-btn'), cropBtn = $('crop-btn'), undoBtn = $('undo-btn'), redoBtn = $('redo-btn');
+    const selInfo = $('sel-info'), selTint = $('sel-tint'), selHA = $('sel-h-a'), selHB = $('sel-h-b');
 
     // --- time helpers ---
     const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -354,6 +398,8 @@
       [gMin, gMax] = minMax(frames);
       $('empty').style.display = 'none';
       saveBtn.disabled = false;
+      sel = null; undoStack = []; redoStack = [];
+      updateButtons();
       render();
     };
 
@@ -479,6 +525,7 @@
       renderWaveform();
       renderNotes();
       renderTimeline();
+      renderSelection();
       updatePlayhead();
       updateTip();
     }
@@ -545,7 +592,7 @@
     const tip = $('tip'), dot = $('dot');
 
     function updateTip() {
-      if (!hover || panStart || noteDrag || !frames.length) { tip.style.display = dot.style.display = 'none'; return; }
+      if (!hover || panStart || noteDrag || selDrag || !frames.length) { tip.style.display = dot.style.display = 'none'; return; }
       const r = wfLane.getBoundingClientRect();
       const ms = xToMs(hover.cx - r.left, wfLane.clientWidth);
       let i = lowerBound(ms);
@@ -581,6 +628,14 @@
     for (const lane of [wfLane, timeLane]) {
       lane.addEventListener('mousedown', e => {
         if (!frames.length) return;
+        if (e.shiftKey && lane === wfLane) {            // shift+drag: select a range
+          e.preventDefault();
+          const ms = msFromEvent(e);
+          sel = { a: ms, b: ms };
+          selDrag = { fixed: ms };
+          updateButtons(); renderSelection(); updateTip();
+          return;
+        }
         panStart = { x: e.clientX, vs: viewStart, ve: viewEnd };
       });
     }
@@ -640,6 +695,134 @@
     });
     // Safari pinch
     for (const t of ['gesturestart', 'gesturechange']) window.addEventListener(t, e => e.preventDefault());
+
+    // --- selection, cut, crop, undo ---
+    const clampT = ms => Math.max(frames[0].t_ms, Math.min(ms, frames[frames.length - 1].t_ms));
+    const msFromEvent = e => clampT(xToMs(laneX(e), workspace.clientWidth));
+    const selOk = () => !!(frames.length && sel && sel.b - sel.a >= MIN_SEL_MS);
+
+    function renderSelection() {
+      const W = workspace.clientWidth;
+      let show = false;
+      if (frames.length && sel) {
+        const x0 = msToX(sel.a, W), x1 = msToX(sel.b, W);
+        const l = Math.max(0, x0), r = Math.min(W, x1);
+        if (r > l) {
+          show = true;
+          selTint.style.left = l + 'px';
+          selTint.style.width = (r - l) + 'px';
+        }
+        for (const [h, x] of [[selHA, x0], [selHB, x1]]) {
+          h.style.display = (x >= 0 && x <= W) ? 'block' : 'none';
+          h.style.left = x + 'px';
+        }
+      } else { selHA.style.display = selHB.style.display = 'none'; }
+      selTint.style.display = show ? 'block' : 'none';
+    }
+
+    function updateButtons() {
+      const ok = selOk();
+      cutBtn.disabled = cropBtn.disabled = !ok;
+      undoBtn.disabled = !undoStack.length;
+      redoBtn.disabled = !redoStack.length;
+      selInfo.textContent = ok ? `${msToTc(sel.a)} – ${msToTc(sel.b)}  (${((sel.b - sel.a) / 1000).toFixed(1)} s)`
+        : frames.length ? 'shift+drag on the trace to select' : '';
+    }
+
+    function flash(msg) { selInfo.textContent = msg; setTimeout(updateButtons, 2500); }
+
+    // drag the edges of an existing selection
+    for (const [h, edge] of [[selHA, 'a'], [selHB, 'b']]) {
+      h.addEventListener('mousedown', e => {
+        if (!sel) return;
+        e.stopPropagation(); e.preventDefault();
+        selDrag = { fixed: edge === 'a' ? sel.b : sel.a };
+      });
+    }
+
+    window.addEventListener('mousemove', e => {
+      if (!selDrag) return;
+      const ms = msFromEvent(e);
+      sel = { a: Math.min(selDrag.fixed, ms), b: Math.max(selDrag.fixed, ms) };
+      updateButtons(); renderSelection();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!selDrag) return;
+      selDrag = null;
+      if (!selOk()) sel = null;          // a plain click clears the selection
+      updateButtons(); renderSelection();
+    });
+
+    // undo / redo keep whole snapshots; every edit builds new arrays and never mutates old frames
+    const snap = () => ({ frames, notes: notes.map(n => ({ ...n })) });
+
+    function applySnap(s) {
+      frames = s.frames; notes = s.notes.map(n => ({ ...n })); sel = null;
+      [gMin, gMax] = minMax(frames);
+      viewStart = frames[0].t_ms; viewEnd = frames[frames.length - 1].t_ms;
+      updateButtons(); render();
+    }
+
+    function undo() { if (!undoStack.length) return; redoStack.push(snap()); applySnap(undoStack.pop()); updateButtons(); }
+    function redo() { if (!redoStack.length) return; undoStack.push(snap()); applySnap(redoStack.pop()); updateButtons(); }
+
+    // commit an edit: newFrames/newNotes replace the session
+    function commit(newFrames, newNotes) {
+      if (newFrames.length < 2 || !newFrames.some(f => f.us !== null)) { flash('nothing left to keep'); return false; }
+      undoStack.push(snap()); if (undoStack.length > 50) undoStack.shift();
+      redoStack = [];
+      frames = newFrames; notes = newNotes; sel = null;
+      [gMin, gMax] = minMax(frames);
+      return true;
+    }
+
+    const MIN_NOTE_MS = 50;   // a note trimmed to a sliver is dropped
+
+    // cut: delete the selection and close the gap. Later frames and notes move earlier by its length.
+    // Notes inside the cut vanish; notes that overlap it are trimmed.
+    function cutSelection() {
+      if (!selOk()) return;
+      const { a, b } = sel, d = b - a, span = viewEnd - viewStart;
+      const map = t => t <= a ? t : t >= b ? t - d : a;       // a time inside the cut collapses to its start
+      const keptFrames = frames.filter(f => f.t_ms < a || f.t_ms >= b)
+        .map(f => ({ ...f, t_ms: map(f.t_ms), end_ms: map(f.end_ms) }));
+      const keptNotes = notes.map(n => ({ ...n, t0: map(n.t0), t1: map(n.t1) }))
+        .filter(n => n.t1 - n.t0 >= MIN_NOTE_MS);
+      if (!commit(keptFrames, keptNotes)) return;
+      const total = frames[frames.length - 1].t_ms - frames[0].t_ms;
+      const s = Math.min(span, total);
+      clampView(a - s / 2, s);
+      updateButtons(); render();
+    }
+
+    // crop: keep only the selection; its start becomes time 0 (like trimming a clip).
+    function cropSelection() {
+      if (!selOk()) return;
+      const { b } = sel;
+      const inside = frames.filter(f => f.t_ms >= sel.a && f.t_ms <= b);
+      if (!inside.length) return;
+      const o = inside[0].t_ms;                                // first kept frame becomes time 0
+      const clip = t => Math.min(b, Math.max(o, t)) - o;
+      const keptFrames = inside.map(f => ({ ...f, t_ms: f.t_ms - o, end_ms: clip(f.end_ms) }));
+      const keptNotes = notes.map(n => ({ ...n, t0: clip(n.t0), t1: clip(n.t1) }))
+        .filter(n => n.t1 - n.t0 >= MIN_NOTE_MS);
+      if (!commit(keptFrames, keptNotes)) return;
+      viewStart = frames[0].t_ms; viewEnd = frames[frames.length - 1].t_ms;
+      updateButtons(); render();
+    }
+
+    cutBtn.onclick = cutSelection; cropBtn.onclick = cropSelection;
+    undoBtn.onclick = undo; redoBtn.onclick = redo;
+
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'TEXTAREA') return;
+      const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+      else if (mod && k === 'y') { e.preventDefault(); redo(); }
+      else if (!mod && (e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); cutSelection(); }
+      else if (!mod && e.key === 'Escape' && sel) { sel = null; updateButtons(); renderSelection(); }
+    });
 
     // --- save (params header kept verbatim, frames clean, notes as spanning cues) ---
     saveBtn.onclick = async () => {
