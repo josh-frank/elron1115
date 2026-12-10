@@ -399,8 +399,31 @@
     }
 
     /* the small SIZE window on the left, the read window on the right */
-    .lcd-size { width: 72%; align-self: center; }
-    .lcd-size .win { aspect-ratio: 100 / 34; font-size: 34cqw; }
+    /* the SIZE bar: a row of red LEDs behind a smoked window, lit from the left up to the current size */
+    .ledbar {
+      display: grid;
+      grid-template-columns: repeat(var(--n), 1fr);
+      gap: .3cqw;
+      width: 86%;
+      align-self: center;
+      padding: .55cqw .7cqw;
+      border-radius: 1.2cqw;
+      background: linear-gradient(180deg, #120303, #050101);
+      box-shadow: inset 0 .25cqw .5cqw #000, inset 0 -1px 0 #ffffff1f, 0 0 0 .3cqw #2a2b2e, 0 0 0 .4cqw #000, 0 .3cqw .5cqw #000a;
+    }
+
+    .ledbar i {
+      height: 1.1cqw;
+      border-radius: .12cqw;
+      background: #3a0b08;
+      box-shadow: inset 0 1px 1px #000;
+    }
+
+    .ledbar i.on {
+      background: #ff3a2a;
+      box-shadow: 0 0 .25cqw #ff6a55, 0 0 .7cqw #ff2a1ccc;
+    }
+
     .lcd-read .win { aspect-ratio: 100 / 40; font-size: 27cqw; }
 
     .fine {
@@ -436,9 +459,7 @@
               <button class="key t" type="button" data-pat="clean-pattern">Clean<br>Pattern</button>
               <button class="key t" type="button" data-pat="dirty-pattern">Dirty<br>Pattern</button>
             </div>
-            <output class="lcd lcd-size" id="lcd-size" data-cells="2" aria-label="size"><span class="win"><span
-                  class="cells ghost" aria-hidden="true"></span><span class="cells lit"
-                  aria-hidden="true"></span></span><span class="sr"></span></output>
+            <div class="ledbar" id="size-bar" role="meter" aria-label="size" aria-valuemin="1"></div>
             <div class="pair">
               <button class="key t lg" type="button" data-ctl="size-down" aria-label="size down">Size<span class="arr">▼</span></button>
               <button class="key t lg" type="button" data-ctl="size-up" aria-label="size up"><span class="arr">▲</span>Size</button>
@@ -509,7 +530,7 @@
               <button class="key t" type="button" data-ctl="set-repeat">Set<br>Repeat</button>
               <button class="key t" type="button" data-ctl="clear">Clear</button>
             </div>
-            <output class="lcd lcd-read" id="lcd-read" data-cells="4" data-dp="all" aria-label="read window"><span
+            <output class="lcd lcd-read" id="lcd-read" data-cells="4" data-dp="all" aria-label="tone arm"><span
                 class="win"><span class="cells ghost" aria-hidden="true"></span><span class="cells lit"
                   aria-hidden="true"></span></span><span class="sr"></span></output>
             <div class="pair">
@@ -526,8 +547,8 @@
   </div>
 
   <script>
-    // GUI only: nothing here drives a needle yet. Pressing a read or a needle pattern lights its LED
-    // (one read and one pattern at a time); the screens stay blank until something calls lcd().
+    // So far: the TA window (TA ▲/▼), the SIZE bar (SIZE ▲/▼) and a stream of {t, g} frames built from them.
+    // The reads and needle patterns only light their LEDs; nothing moves the needle yet.
 
     // ── segment LCDs (same helper as mkvii.html) ──
     // data-cells = how many digit cells; data-dp = which cells have a decimal point ("all", or e.g. "0,2").
@@ -569,6 +590,69 @@
     };
     group("[data-read]");
     group("[data-pat]");
+    // ── simulator state ──
+    // Like the real simulator, this stands in for the cans: it presents a resistance, and a meter reads it.
+    // The tone arm (TA) is the baseline, set by TA ▲/▼ and shown in the TA window as e.g. 2.500.
+    // It goes out as conductance via the tone arm law (hub.md; the same TA_0 / TA_SPAN / TA_R as mkvii.html),
+    // so a meter showing this stream reads the same TA back.
+    const TA_0 = 0.941, TA_SPAN = 5.559, TA_R = 21250, TA_OPEN = TA_0 + TA_SPAN;
+    const TA_MIN = 1, TA_MAX = 6, TA_STEP = 0.025, TA_START = 2.5;   // TA_STEP: one press of TA ▲/▼
+    const SIZE_N = 10, SIZE_START = 5;                               // LEDs in the SIZE bar
+    const HZ = 20;                                                   // frames per second, like serve.py's default
+    const gOfTa = ta => 1e6 / (TA_R * (ta - TA_0) / (TA_OPEN - ta)); // TA -> µS (2.5 -> ~120.7)
+
+    const sim = { ta: TA_START, size: SIZE_START, frame: null };
+    const T0 = performance.now();                                    // t counts from page load, like serve.py's now()
+    const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
+
+    // The one place every frame passes through: {t, g}, the same shape read.py emits, t in s and g in µS.
+    // Piping it to a meter (BroadcastChannel for ?meter=) goes here.
+    function send(frame) { }
+
+    function tick() {
+      const t = (performance.now() - T0) / 1000;
+      sim.frame = { t: +t.toFixed(3), g: +gOfTa(sim.ta).toFixed(4) };
+      send(sim.frame);
+    }
+    setInterval(tick, 1000 / HZ);
+
+    // ── displays ──
+    const bar = document.getElementById("size-bar");
+    bar.style.setProperty("--n", SIZE_N);
+    bar.setAttribute("aria-valuemax", SIZE_N);
+    bar.replaceChildren(...Array.from({ length: SIZE_N }, () => document.createElement("i")));
+    function show() {
+      lcd("lcd-read", sim.ta.toFixed(3));
+      [...bar.children].forEach((led, i) => led.classList.toggle("on", i < sim.size));
+      bar.setAttribute("aria-valuenow", sim.size);
+    }
+
+    // ── TA ▲/▼ and SIZE ▲/▼: press to step, hold to keep stepping (faster the longer it is held) ──
+    const actions = {
+      "ta-up": () => { sim.ta = clampTa(sim.ta + TA_STEP); },
+      "ta-down": () => { sim.ta = clampTa(sim.ta - TA_STEP); },
+      "size-up": () => { sim.size = Math.min(SIZE_N, sim.size + 1); },
+      "size-down": () => { sim.size = Math.max(1, sim.size - 1); },
+    };
+    for (const [ctl, act] of Object.entries(actions)) {
+      const key = document.querySelector(`[data-ctl="${ctl}"]`);
+      let timer = null;
+      const step = () => { act(); show(); tick(); };
+      const stop = () => { clearTimeout(timer); timer = null; };
+      key.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        key.setPointerCapture(e.pointerId);
+        step();
+        let n = 0;
+        const again = () => { step(); n++; timer = setTimeout(again, n < 8 ? 120 : n < 30 ? 60 : 25); };
+        timer = setTimeout(again, 400);
+      });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => key.addEventListener(ev, stop));
+      key.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } });
+    }
+    show();
+    tick();
+
     document.querySelector('[data-ctl="restart"]').addEventListener("click", () =>
       document.querySelectorAll("[aria-pressed]").forEach(k => k.setAttribute("aria-pressed", "false")));
   </script>
