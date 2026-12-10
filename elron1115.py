@@ -76,6 +76,8 @@ Notes:
 import bisect
 import json
 import math
+import os
+import re
 import tomllib                      # Python 3.11+; on older: `import tomli as tomllib`
 from collections import deque
 from dataclasses import dataclass, fields
@@ -455,6 +457,30 @@ def resolve_profile(profile=None):
     if not path.is_file():
         raise FileNotFoundError(f"profile {profile!r} not found (looked for {path})")
     return path
+
+
+PROFILE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def list_profiles():
+    """Names (without .elron1115.toml) of the profiles in profiles/, sorted. Only plain
+    names that resolve_profile() accepts as a bare name are listed."""
+    try:
+        files = os.listdir(PROFILES_DIR)
+    except OSError:
+        return []
+    names = (f[:-len(PROFILE_SUFFIX)] for f in files if f.endswith(PROFILE_SUFFIX))
+    return sorted(n for n in names
+                  if PROFILE_NAME_RE.fullmatch(n) and (PROFILES_DIR / (n + PROFILE_SUFFIX)).is_file())
+
+
+def profile_name(profile=None):
+    """Short name of the profile in effect when it lives in profiles/ (what list_profiles()
+    returns), else None: built-in defaults, or a TOML loaded from some other path."""
+    path = resolve_profile(profile)
+    if path is not None and path.parent == PROFILES_DIR and path.name.endswith(PROFILE_SUFFIX):
+        return path.name[:-len(PROFILE_SUFFIX)]
+    return None
 
 
 def params_from_toml(path, base=None):

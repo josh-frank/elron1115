@@ -48,6 +48,8 @@
   "note.no_squeeze": "nem látszott szorítás: ülj nyugodtan, szorítsd meg erősen, engedd el, majd próbáld újra",
   "note.squeeze_config": "automatikus szorítás: ellenőrizd az AUTO_SQUEEZE_START és AUTO_SQUEEZE_SWEEP értékét",
   "note.set_up": "beállítva: a +{rise}% szorítás a skála {swept}%-át járta be",
+  "note.profile_restarting": "újraindítás a(z) {name} profillal…",
+  "note.profile_failed": "a profilváltás sikertelen: {error}",
   "toast.rebound": "visszalendülés",
   "status.connecting": "csatlakozás",
   "status.connected": "csatlakoztatva",
@@ -59,6 +61,7 @@
   "label.language": "nyelv",
   "label.light": "világos",
   "label.dark": "sötét",
+  "label.profile": "profil",
   "label.left": "balkezes",
   "title.left": "balkezes mérő: a kezelőszervek jobbra kerülnek"
 }
