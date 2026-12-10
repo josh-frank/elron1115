@@ -54,6 +54,9 @@
   "status.live": "live",
   "status.lost": "stream lost, retrying",
   "status.no_data": "no data",
+  "label.language": "language",
+  "label.light": "light",
+  "label.dark": "dark",
   "label.left": "left",
   "title.left": "left-handed meter: controls on the right"
 }

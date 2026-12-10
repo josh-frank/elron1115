@@ -54,6 +54,9 @@
   "status.live": "live",
   "status.lost": "Verbindung verloren, neuer Versuch",
   "status.no_data": "keine Daten",
+  "label.language": "Sprache",
+  "label.light": "hell",
+  "label.dark": "dunkel",
   "label.left": "links",
   "title.left": "Linkshänder-Meter: Bedienelemente rechts"
 }

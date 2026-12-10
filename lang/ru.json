@@ -54,6 +54,9 @@
   "status.live": "в эфире",
   "status.lost": "связь потеряна, повторное подключение",
   "status.no_data": "нет данных",
+  "label.language": "язык",
+  "label.light": "светлая",
+  "label.dark": "тёмная",
   "label.left": "левша",
   "title.left": "прибор для левши: управление справа"
 }

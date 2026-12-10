@@ -611,13 +611,13 @@
       <div class="row">
         <span class="row-label" data-i18n="label.language">language</span>
         <details id="lang">
-          <summary class="btn" aria-label="language">🌐</summary>
+          <summary class="btn" aria-label="language" data-i18n-aria-label="label.language">🌐</summary>
           <div id="lang-list"></div>
         </details>
       </div>
 
       <div class="row">
-        <span class="row-label" data-i18n="label.theme">theme</span>
+        <span class="row-label" id="theme-label">light</span>
         <button id="theme" class="btn"></button>
       </div>
 
@@ -661,7 +661,7 @@
     const t = (key, english, vars = {}) =>
       (strings[key] ?? english).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 
-    const LANGS = ["en", "de", "ru"];              // add a code here for each new lang/xx.json
+    const LANGS = ["en", "de", "ru", "hu"];              // add a code here for each new lang/xx.json
     const dicts = {};
     const originals = new Map();             // built-in English, for keys a file lacks
     const iconSvg = d => {
@@ -760,6 +760,7 @@
       pal = PALETTES[theme];
       document.documentElement.dataset.theme = theme;
       $("theme").textContent = theme === "light" ? "☼" : "☾";
+      $("theme-label").textContent = theme === "light" ? t("label.light", "light") : t("label.dark", "dark");
       $("theme").title = theme === "light" ? t("theme.to_dark", "switch to dark") : t("theme.to_light", "switch to light");
     }
     applyTheme();
