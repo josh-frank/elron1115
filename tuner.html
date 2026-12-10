@@ -282,7 +282,10 @@
         ["tonic_every_s", 0.5, 0.25, 2, 0.05, "the trend looks at one raw sample this often"],
         ["tonic_open_pct_min", 8.0, 1, 30, 0.5, "trend (%/min) that counts as rising or falling"],
         ["tonic_close_pct_min", 4.0, 0.5, 20, 0.5, "...and below this it counts as level again"],
-        ["tonic_gap_s", 10.0, 1, 60, 1, "a longer hole in the data restarts the trend"]]]];
+        ["tonic_gap_s", 10.0, 1, 60, 1, "a longer hole in the data restarts the trend"]]],
+      ["hardware: used by read.py, not the detector", [
+        ["r_ref_ohm", 100000.0, 1000, 1000000, 1000, "reference resistor, ohms. Recordings are already in µS, so this doesn't apply to the loaded session; it's carried into the saved profile", true],
+        ["vcc_v", 3.3, 1.8, 5.5, 0.1, "supply across the divider, volts. Same: not applied to this session, only saved with the profile", true]]]];
     const DEF = {}, P = {}; GROUPS.forEach(g => g[1].forEach(p => { DEF[p[0]] = p[1]; P[p[0]] = p[1] }));
     const HIST_S = 60, IDLE = 0, ARM = 1, READ = 2;
 
@@ -555,7 +558,7 @@
 
     function toml(name) {
       const f = v => Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(6));
-      let s = `# ${name}.elron1115.toml: detector tunables for elron1115\n# Every key is a field of Params. Anything omitted falls back to the dataclass default.\n# All values are floats (write 2.0, not 2).\n`;
+      let s = `# ${name}.elron1115.toml: detector tunables and hardware calibration for elron1115\n# Every key is a field of Params. Anything omitted falls back to the dataclass default.\n# All values are floats (write 2.0, not 2).\n`;
       for (const [title, ps] of GROUPS) {
         s += `\n# --- ${title} ${'-'.repeat(Math.max(3, 76 - title.length))}\n`;
         for (const p of ps) s += `${p[0].padEnd(19)} = ${f(P[p[0]]).padEnd(6)} # ${p[5]}\n`
