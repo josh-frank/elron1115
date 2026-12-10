@@ -865,7 +865,7 @@
       $("sens").setAttribute("aria-valuenow", n.toFixed(2));
       taTrack(); refreshReadout();
     }
-    function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo) store("ref", ref); retarget(); showControls(); }
+    function setRef(v) { ref = clamp(v, REF_MIN, REF_MAX); if (!demo && SIM === null) store("ref", ref); retarget(); showControls(); }
     // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
     function twist(id, d, gain = 1) {
       if (id === "tone") { if (ref === null) return; showControls(); ta = clamp(ta + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX); setRef(refOf(ta)); }
@@ -962,6 +962,9 @@
     // ── signal ──
     const SMOOTH_TAU_S = 0.15;
     let smooth = null, lastT = null, es = null, lastRx = 0, demo = false, demoTimer = null, realRef = ref;
+    // ?simulator=<id>: frames come from drills.html?meter=<id> in another tab, not from the pi (bare ?simulator pairs with bare ?meter)
+    const SIM = new URLSearchParams(location.search).get("simulator");
+    let bc = null;
     function status(text, on) { const l = $("lamp"); l.title = text.toLowerCase(); l.setAttribute("aria-label", "signal: " + text.toLowerCase()); l.classList.toggle("on", !!on); }
     function sample(t, g, live = true) {
       lastRx = performance.now();
@@ -970,7 +973,7 @@
       lastT = t;
       smooth = smooth === null ? g : smooth + (g - smooth) * Math.min(dt / SMOOTH_TAU_S, 1);
       if (ref === null && live) setRef(g);
-      status(demo ? "SIMULATED" : "LIVE", true);
+      status(demo ? "SIMULATED" : SIM !== null ? "SIMULATOR" : "LIVE", true);
       retarget();
     }
     function clearSignal() { smooth = lastT = null; lastRx = 0; retarget(); }
@@ -991,12 +994,26 @@
       es.onerror = () => { clearSignal(); status("NO STREAM"); };
     }
 
+    // The simulator stands in for the cans: same {t, g} frames as the pi, over a BroadcastChannel instead of /stream.
+    // Like ?demo it leaves your saved tone arm alone; the first frame sets the tone arm, and from then on it's yours to turn.
+    function listen() {
+      clearSignal();
+      if (bc) bc.close();
+      realRef = ref; ref = null; taPrev = null;
+      showControls();
+      status("WAITING FOR SIMULATOR");
+      bc = new BroadcastChannel("elron1115:" + (SIM || "default"));
+      bc.onmessage = e => { const d = e.data; if (d && typeof d.t === "number") sample(d.t, d.g); };
+    }
+    const attach = () => SIM !== null ? listen() : connect();     // the real source: the simulator if asked for, else the pi
+
     function setDemo(on) {
       demo = on; taPrev = null;                                  // the jump to / from the demo's tone arm is not TA motion
       clearInterval(demoTimer);
       if (es) { es.close(); es = null; }
+      if (bc) { bc.close(); bc = null; }
       clearSignal();
-      if (!on) { ref = realRef; showControls(); connect(); return; }
+      if (!on) { ref = realRef; showControls(); attach(); return; }
       realRef = ref; ref = 10;                                   // never saved over your tone arm
       let t = 0, base = 10, fall = 0, next = 2;
       demoTimer = setInterval(() => {
@@ -1013,7 +1030,7 @@
     shape(); rebuild();
     new ResizeObserver(() => { shape(); requestAnimationFrame(rebuild); }).observe(caseEl);
     requestAnimationFrame(frame);
-    new URLSearchParams(location.search).has("demo") ? setDemo(true) : connect();
+    new URLSearchParams(location.search).has("demo") ? setDemo(true) : attach();
   </script>
 </body>
 

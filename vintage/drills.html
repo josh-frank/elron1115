@@ -606,15 +606,26 @@
     const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
 
     // The one place every frame passes through: {t, g}, the same shape read.py emits, t in s and g in µS.
-    // Piping it to a meter (BroadcastChannel for ?meter=) goes here.
-    function send(frame) { }
+    // ?meter=<id> broadcasts them to mkvii.html?simulator=<id> open in another tab of the same browser
+    // (same origin: both from the pi, or both from the same site). A bare ?meter pairs with a bare ?simulator.
+    const METER = new URLSearchParams(location.search).get("meter");
+    const channel = METER === null ? null : new BroadcastChannel("elron1115:" + (METER || "default"));
+    function send(frame) { if (channel) channel.postMessage(frame); }
 
     function tick() {
       const t = (performance.now() - T0) / 1000;
       sim.frame = { t: +t.toFixed(3), g: +gOfTa(sim.ta).toFixed(4) };
       send(sim.frame);
     }
-    setInterval(tick, 1000 / HZ);
+    // The clock. While you watch the meter, this tab is in the background, and browsers slow a background
+    // tab's timers to about once a second. A worker's timers aren't slowed, so a tiny worker keeps the beat.
+    try {
+      const beat = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${1000 / HZ})`],
+        { type: "text/javascript" })));
+      beat.onmessage = () => tick();
+    } catch (e) {
+      setInterval(tick, 1000 / HZ);                                  // no workers here: a plain timer still works up front
+    }
 
     // ── displays ──
     const bar = document.getElementById("size-bar");
