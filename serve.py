@@ -41,7 +41,7 @@ no contact. Cue 0, at a negative timestamp, holds the detector params in effect
 With --compress gz (or xz) the finished session is written as x.srt.gz (x.srt.xz) instead; read
 one with zless / zcat / xzcat, or gunzip -k it before handing it to a video player. Recording
 itself is unaffected: samples always stream to the plain .raw.csv first.
-Pick a param profile with --profile (default.elron1115.toml if present); --set
+Pick a param profile with --profile (profiles/default.elron1115.toml if present); --set
 NAME=VALUE overrides single params on top.
 Samples stream to a .raw.csv first, synced to disk about once a second, so a power
 cut should lose only the last moments. Any leftover .raw.csv is converted to .srt

@@ -33,7 +33,7 @@ def hub_of(g):
 
 # --- thresholds (tune to taste) -----------------------------------------------
 HUB_OK, HUB_MARGINAL = (2.0, 4.0), (1.5, 5.0)  # crisp reads live near 3 +/- 1 hub
-MIN_SWING_PCT = 8.0        # same as min_amp_pct in default.elron1115.toml
+MIN_SWING_PCT = 8.0        # same as min_amp_pct in profiles/default.elron1115.toml
 WEAK_SWING_PCT = 4.0
 MIN_SNR, WEAK_SNR = 4.0, 2.5
 MIN_SWINGS, WEAK_SWINGS = 6, 3
