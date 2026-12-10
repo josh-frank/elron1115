@@ -588,6 +588,7 @@
           <button id="rec" class="btn">● rec</button>
           <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
           <button id="center" class="btn" data-i18n="button.center">center</button>
+          <button id="wipe" class="btn" data-i18n="button.wipe" data-i18n-title="title.wipe" title="clear the polygram and start it over">wipe</button>
         </div>
 
       </div>
@@ -1412,6 +1413,8 @@
 
     let polyData = [];           // { t (stream ms), g }
     let marks = [];              // { t (stream ms, event start), rebound } dotted lines
+    let polyFrom = 0;            // stream ms: the polygram shows only samples from here on (wipe).
+                                 // polyData itself is kept whole: auto-center and auto-squeeze read it.
 
     function updatePolygram(g, tMs, ts, td) {
       polyData.push({ t: tMs, g, ts, td });
@@ -1424,12 +1427,15 @@
 
     function renderPolygram() {
       ctx.clearRect(0, 0, W, H);
-      if (polyData.length < 2) return;
+      let s0 = 0;                              // first sample not wiped
+      while (s0 < polyData.length && polyData[s0].t < polyFrom) s0++;
+      if (polyData.length - s0 < 2) return;
 
       let min = Infinity, max = -Infinity;
-      for (const p of polyData) {
-        if (p.g < min) min = p.g;
-        if (p.g > max) max = p.g;
+      for (let i = s0; i < polyData.length; i++) {
+        const g = polyData[i].g;
+        if (g < min) min = g;
+        if (g > max) max = g;
       }
       const pad = Math.max((max - min) * 0.2, 2);
       const lo = min - pad;
@@ -1446,7 +1452,7 @@
         ctx.lineWidth = 1;
         for (const m of marks) {
           const x = Math.round(toX(m.t)) + 0.5;
-          if (x < 0 || x > W) continue;
+          if (m.t < polyFrom || x < 0 || x > W) continue;
           ctx.strokeStyle = m.rebound ? pal.markRebound : pal.mark;
           ctx.beginPath();
           ctx.moveTo(x, 0);
@@ -1458,7 +1464,7 @@
 
       // tonic strip along the bottom, shown while oscillating:
       // orange = level rising, blue = falling, purple = level (or trend not known yet)
-      for (let i = 1; i < polyData.length; i++) {
+      for (let i = s0 + 1; i < polyData.length; i++) {
         const a = polyData[i - 1], p = polyData[i];
         if (p.ts !== "TONIC_READ" || p.t - a.t > GAP_MS) continue;
         const x0 = Math.floor(toX(a.t));
@@ -1471,10 +1477,10 @@
       ctx.lineWidth = 1.5;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      for (let i = 0; i < polyData.length; i++) {
+      for (let i = s0; i < polyData.length; i++) {
         const x = toX(polyData[i].t), y = toY(polyData[i].g);
-        const gap = i > 0 && polyData[i].t - polyData[i - 1].t > GAP_MS;
-        (i === 0 || gap) ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        const gap = i > s0 && polyData[i].t - polyData[i - 1].t > GAP_MS;
+        (i === s0 || gap) ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
@@ -1590,6 +1596,13 @@
     }
     $("center").onclick = autoCenter;
 
+    // wipe: the polygram starts over from the right edge, so one old spike or squeeze can't
+    // keep the vertical scale zoomed out. Display only: polyData is untouched.
+    function wipePolygram() {
+      if (polyData.length) polyFrom = polyData[polyData.length - 1].t + 1;
+    }
+    $("wipe").onclick = wipePolygram;
+
     let squeezeArmed = false, squeezeT = 0, squeezeTimer = null;
 
     function squeezeCancel() {
@@ -1610,10 +1623,10 @@
     }
     $("squeeze").onclick = squeezeToggle;
 
-    // ── keyboard: c = center, s = squeeze, r = record. Skipped with Ctrl/Alt/Meta/Shift (so
+    // ── keyboard: c = center, s = squeeze, r = record, w = wipe. Skipped with Ctrl/Alt/Meta/Shift (so
     // Ctrl+R still reloads), while the menu is open, while typing in a field, and for
     // auto-repeat. On a non-Latin layout the physical key is used. ──
-    const SHORTCUTS = { c: autoCenter, s: squeezeToggle, r: toggleRec };
+    const SHORTCUTS = { c: autoCenter, s: squeezeToggle, r: toggleRec, w: wipePolygram };
     document.addEventListener("keydown", e => {
       if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || !$("modal").hidden) return;
       if (e.target.closest && e.target.closest("input, select, textarea, [contenteditable]")) return;
@@ -1688,6 +1701,7 @@
       cansOff = false;
       polyData = [];
       marks = [];
+      polyFrom = 0;
       ledBr.fill(0);
       ledHead = null;
       ledPegged = false;
