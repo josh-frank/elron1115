@@ -1610,6 +1610,17 @@
     }
     $("squeeze").onclick = squeezeToggle;
 
+    // ── keyboard: c = center, s = squeeze, r = record. Skipped with Ctrl/Alt/Meta/Shift (so
+    // Ctrl+R still reloads), while the menu is open, while typing in a field, and for
+    // auto-repeat. On a non-Latin layout the physical key is used. ──
+    const SHORTCUTS = { c: autoCenter, s: squeezeToggle, r: toggleRec };
+    document.addEventListener("keydown", e => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || !$("modal").hidden) return;
+      if (e.target.closest && e.target.closest("input, select, textarea, [contenteditable]")) return;
+      const k = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : (e.code || "").replace("Key", "").toLowerCase();
+      if (SHORTCUTS[k]) { e.preventDefault(); SHORTCUTS[k](); }
+    });
+
     function squeezeFinish() {
       squeezeCancel();
       const pts = polyData.filter(p => p.t >= (squeezeT - 1) * 1000);     // 1 s lead-in
