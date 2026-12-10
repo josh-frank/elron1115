@@ -20,7 +20,7 @@ Other keys:
 Top meter is the live needle, bottom meter is a ~2 s average. The scale
 between them is in µS (or nS: see UNIT_SCALE) relative to the tone arm setting
 and auto-ranges with
-sensitivity. Data comes from an ADS1115 via smbus2, or --sim for a fake signal.
+sensitivity. Data comes from an ADS1115 via smbus2 (see read.py).
 """
 import argparse
 import curses
@@ -28,18 +28,14 @@ import locale
 import math
 import os
 import queue
-import random
+import sys
 import threading
 import time
 from datetime import datetime
 
-# --- hardware -------------------------------------------------------------
-ADDR = 0x48
-REG_CONV, REG_CONFIG = 0x00, 0x01
-# AIN0 vs GND, +/-4.096 V, continuous, 128 SPS, comparator off
-CONFIG = 0x4000 | 0x0200 | 0x0000 | 0x0080 | 0x0003
-LSB = 4.096 / 32768
-R_REF, VCC = 100_000, 3.3
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+import read                                       # ../read.py: the ADS1115 reader
 
 # ---- units (edit this) ----
 UNIT_SCALE = 1e6           # 1e6 = µS (default), 1e9 = nS
@@ -163,45 +159,21 @@ def seg_levels(needle, segs, mode):
     return lv
 
 
-# --- data sources (background thread) ---------------------------------------
-def run_i2c(q, stop, bus_no, addr):
-    from smbus2 import SMBus
-    with SMBus(bus_no) as bus:
-        bus.write_i2c_block_data(addr, REG_CONFIG, [CONFIG >> 8, CONFIG & 0xFF])
-        time.sleep(0.02)
-        while not stop.is_set():
-            hi, lo = bus.read_i2c_block_data(addr, REG_CONV, 2)
-            v = int.from_bytes([hi, lo], "big", signed=True) * LSB
-            if 0.001 < v < VCC - 0.001:
-                q.put((VCC - v) / (v * R_REF) * UNIT_SCALE)
-            else:
-                q.put(None)                              # out of range
-            time.sleep(0.02)
+# --- data source (background thread) ----------------------------------------
+HZ = 50                    # samples per second asked of the ADS1115 reader
 
 
-def run_sim(q, stop):
-    """Fake EDA: slow wander + occasional skin-conductance responses + noise."""
-    t0 = time.time()
-    bumps, next_bump = [], 3.0
-    while not stop.is_set():
-        t = time.time() - t0
-        if t >= next_bump:
-            bumps.append((t, random.uniform(0.05, 0.4)))
-            next_bump = t + random.uniform(4, 12)
-        g = 2.5 + 0.08 * math.sin(t / 37) + 0.02 * math.sin(t / 5.3)
-        for t_b, amp in bumps:
-            dt = t - t_b
-            g += amp * (1 - math.exp(-dt / 0.4)) * math.exp(-dt / 4.0)
-        bumps = [(tb, a) for tb, a in bumps if t - tb < 40]
-        q.put((g + random.gauss(0, 0.008)) * K)
-        time.sleep(0.02)
+def reader_thread(q, bus_no, addr):
+    """read.run, with its µS frames turned into the queue items the UI expects:
+    a number in our unit, None for out of range, or an error string."""
+    def emit(frame):
+        g = frame["g"]
+        q.put(None if g is None else g * K)
 
-
-def reader_thread(q, stop, sim, bus_no, addr):
-    try:
-        run_sim(q, stop) if sim else run_i2c(q, stop, bus_no, addr)
-    except Exception as e:                       # surface errors in the UI
+    def on_error(e):
         q.put(f"{type(e).__name__}: {e}")
+
+    read.run(emit, time.monotonic, bus_no, addr, HZ, on_error)
 
 
 # --- session recording -------------------------------------------------------
@@ -376,6 +348,7 @@ class EMeter:
 
         if gs:
             self.g = sum(gs) / len(gs)
+            self.error = None                         # reader recovered
             sample = self.g
             self.contact = True
             if self.ta is None:
@@ -582,24 +555,19 @@ def ui_loop(stdscr, em, rec, pal, rich, next_tick):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sim", action="store_true", help="fake EDA signal, no hardware")
-    ap.add_argument("--bus", type=int, default=1, help="I2C bus number (default 1)")
     ap.add_argument("--outdir", default="sessions",
                     help="where recorded .srt sessions go (default ./sessions)")
-    ap.add_argument("--addr", type=lambda s: int(s, 0), default=ADDR,
-                    help="ADS1115 address (default 0x48)")
+    read.add_args(ap)
     args = ap.parse_args()
 
     locale.setlocale(locale.LC_ALL, "")               # needed for block characters
-    q, stop = queue.Queue(), threading.Event()
+    q = queue.Queue()
     threading.Thread(target=reader_thread, daemon=True,
-                     args=(q, stop, args.sim, args.bus, args.addr)).start()
+                     args=(q, args.bus, args.addr)).start()
     try:
         curses.wrapper(ui, args, q)
     except KeyboardInterrupt:
         pass
-    finally:
-        stop.set()
 
 
 if __name__ == "__main__":

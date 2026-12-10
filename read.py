@@ -35,8 +35,9 @@ def add_args(ap):
                     help="ADS1115 address (default 0x48)")
 
 
-def run(emit, now, bus_num, addr, hz):
-    """Sample forever: emit(frame) per sample, stamped with now(). Meant for a daemon thread."""
+def run(emit, now, bus_num, addr, hz, on_error=None):
+    """Sample forever: emit(frame) per sample, stamped with now(). Meant for a daemon thread.
+    on_error(exc), if given, is called on each I2C failure (before the retry)."""
     bus = None
     while True:
         try:
@@ -50,7 +51,9 @@ def run(emit, now, bus_num, addr, hz):
             emit({"t": round(now(), 3), "v": round(v, 4),
                   "g": None if g is None else round(g, 4)})
             time.sleep(1 / hz)
-        except OSError:                                # I2C hiccup: report, retry
+        except OSError as e:                           # I2C hiccup: report, retry
+            if on_error:
+                on_error(e)
             if bus:
                 bus.close()
             bus = None
