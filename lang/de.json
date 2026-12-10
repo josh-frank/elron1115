@@ -48,6 +48,8 @@
   "note.no_squeeze": "kein Dosendruck erkannt: stillsitzen, fest drücken, loslassen, erneut versuchen",
   "note.squeeze_config": "Dosendruck: AUTO_SQUEEZE_START und AUTO_SQUEEZE_SWEEP prüfen",
   "note.set_up": "eingestellt: Dosendruck +{rise}%, Ausschlag {swept}% der Skala",
+  "note.profile_restarting": "Neustart mit Profil {name} …",
+  "note.profile_failed": "Profilwechsel fehlgeschlagen: {error}",
   "toast.rebound": "Rückschlag",
   "status.connecting": "verbinde",
   "status.connected": "verbunden",
@@ -59,6 +61,7 @@
   "label.language": "Sprache",
   "label.light": "hell",
   "label.dark": "dunkel",
+  "label.profile": "Profil",
   "label.left": "links",
   "title.left": "Linkshänder-Meter: Bedienelemente rechts"
 }

@@ -34,6 +34,12 @@ GET  /stream        Server-Sent Events. Default events are samples:
                     "state" or "ev" never notice them.
 POST /record/start  start recording to <outdir>/<timestamp>.srt   (idempotent)
 POST /record/stop   stop and write the .srt                       (idempotent)
+GET  /profiles      JSON {"profiles": [names], "active": name | null, "label": str}: every
+                    NAME.elron1115.toml in profiles/ next to this script, and the one in effect
+POST /profile       {"name": "cans"}: check profiles/cans.elron1115.toml loads, save any recording,
+                    then restart this process (same PID) with --profile cans. The page's stream
+                    drops and reconnects by itself. Same-origin only: no CORS headers, a
+                    public-name Host or a foreign Origin header is refused.
 
 The .srt matches cli/curses-meter.py's: one cue per sample, text = uS (4 decimals) or OPEN for
 no contact. Cue 0, at a negative timestamp, holds the detector params in effect
@@ -41,7 +47,7 @@ no contact. Cue 0, at a negative timestamp, holds the detector params in effect
 With --compress gz (or xz) the finished session is written as x.srt.gz (x.srt.xz) instead; read
 one with zless / zcat / xzcat, or gunzip -k it before handing it to a video player. Recording
 itself is unaffected: samples always stream to the plain .raw.csv first.
-Pick a param profile with --profile (default.elron1115.toml if present); --set
+Pick a param profile with --profile (profiles/default.elron1115.toml if present); --set
 NAME=VALUE overrides single params on top.
 Samples stream to a .raw.csv first, synced to disk about once a second, so a power
 cut should lose only the last moments. Any leftover .raw.csv is converted to .srt
@@ -58,6 +64,7 @@ import mimetypes
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -68,8 +75,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import read
 
-from elron1115 import (Detector, Params, add_profile_args, params_from_args,
-                       profile_label, srt_header)
+from elron1115 import (PROFILE_NAME_RE, Detector, Params, add_profile_args, list_profiles,
+                       load_params, params_from_args, profile_label, profile_name, srt_header)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="0.0.0.0", help="bind address (default all interfaces)")
@@ -93,6 +100,7 @@ try:
 except (ValueError, FileNotFoundError) as e:
     ap.error(str(e))
 PROFILE = profile_label(args.profile)
+ACTIVE_PROFILE = profile_name(args.profile)            # short name if it lives in profiles/, else None
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 EDITOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor.html")
@@ -416,6 +424,40 @@ def xz_chunks(f):
         raise lzma.LZMAError("truncated .xz file")
 
 
+restart_lock = threading.Lock()                        # held from the first /profile POST until exec
+
+
+def restart_with(name):
+    """Save any recording, then replace this process with serve.py --profile NAME (same PID,
+    same other arguments, so a tmux loop or service never notices). Clients see the stream
+    drop and reconnect. Without --no-record the new process starts a fresh recording."""
+    time.sleep(0.4)                                    # let the HTTP reply leave first
+    try:
+        res = rec.stop()
+        if res and res[0]:
+            print(f"saved {res[0]} ({res[1]} cues)")
+    except OSError as e:                               # raw log is kept; recover() finds it next launch
+        print(f"could not save recording: {e}")
+    argv, skip = [], False
+    for a in sys.argv[1:]:                             # drop any earlier --profile, then add ours
+        if skip:
+            skip = False
+        elif a == "--profile":
+            skip = True
+        elif not a.startswith("--profile="):
+            argv.append(a)
+    argv += ["--profile", name]
+    print(f"restarting with profile {name!r}")
+    sys.stdout.flush()
+    try:
+        os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + argv)
+    except OSError as e:                               # still running with the old profile
+        print(f"restart failed: {e}")
+        if not args.no_record and rec.start():
+            announce(rec.state())
+        restart_lock.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -440,6 +482,8 @@ class Handler(BaseHTTPRequestHandler):
             self.gui(GUI_PATH)
         elif path == "/editor":
             self.gui(EDITOR_PATH)
+        elif path == "/profiles":
+            self.profiles_get()
         elif path == "/sessions" or path.startswith("/sessions/"):
             self.sessions_get(path)
         elif path in ("/vintage", "/vintage/"):
@@ -473,6 +517,43 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    def profiles_get(self):
+        if not self.host_ok():
+            self.reply_json(403, {"error": "refused: unexpected Host header"})
+            return
+        self.reply_json(200, {"profiles": list_profiles(), "active": ACTIVE_PROFILE, "label": PROFILE})
+
+    def profile_post(self):
+        """POST /profile {"name": ...}: validate, answer, then restart with that profile.
+        State-changing, so same-origin only: a foreign Origin is refused (the OPTIONS
+        preflight answers every path, so CORS alone would not stop a cross-site page)."""
+        host = self.headers.get("Host") or ""
+        origin = self.headers.get("Origin")
+        if not self.host_ok() or (origin is not None and urllib.parse.urlsplit(origin).netloc != host):
+            self.reply_json(403, {"error": "refused: not same-origin"})
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 1024:
+                raise ValueError("bad request size")
+            name = json.loads(self.rfile.read(n)).get("name")
+        except (ValueError, AttributeError):
+            self.reply_json(400, {"error": "expected JSON like {\"name\": \"cans\"}"})
+            return
+        if not isinstance(name, str) or not PROFILE_NAME_RE.fullmatch(name) or name not in list_profiles():
+            self.reply_json(404, {"error": "no such profile"})
+            return
+        try:
+            load_params(name, args.sets)                   # a broken profile must not take the server down
+        except (ValueError, OSError) as e:
+            self.reply_json(400, {"error": f"profile {name!r} will not load: {e}"})
+            return
+        if not restart_lock.acquire(blocking=False):
+            self.reply_json(409, {"error": "already restarting"})
+            return
+        self.reply_json(200, {"restarting": name})
+        threading.Thread(target=restart_with, args=(name,)).start()
 
     def sessions_get(self, path):
         if not self.host_ok():
@@ -563,6 +644,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path == "/profile":
+            self.profile_post()
+            return
         if self.path == "/record/start":
             if rec.start():
                 announce(rec.state())

@@ -192,6 +192,10 @@
       width: 9rem;
     }
 
+    .row[hidden] {
+      display: none;
+    }
+
     /* ── tone arm ── */
     .ta {
       padding: 8px 0;
@@ -616,6 +620,11 @@
           <div id="lang-list"></div>
         </details>
       </div>
+
+      <label class="row" id="profile-row" hidden>
+        <span class="row-label" data-i18n="label.profile">profile</span>
+        <select id="profile"></select>
+      </label>
 
       <div class="row">
         <span class="row-label" id="theme-label">light</span>
@@ -1567,6 +1576,50 @@
     }
     $("rec").onclick = toggleRec;
 
+    // ── profile: one option per profiles/*.elron1115.toml on the Pi. Picking one restarts the
+    // server with it (any recording is saved first); the stream drops and onopen reloads this.
+    // Same-origin only, like the server routes: from another origin the row stays hidden. ──
+    let activeProfile = null, profileTimer = null;
+    async function loadProfiles() {
+      const row = $("profile-row"), sel = $("profile");
+      clearTimeout(profileTimer);
+      try {
+        const r = await fetch(base + "/profiles", { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        sel.replaceChildren();
+        activeProfile = d.active;
+        if (d.active === null) {                        // built-in defaults, or a TOML from elsewhere
+          const o = new Option(d.label, "");
+          o.disabled = true;
+          sel.add(o);
+        }
+        for (const n of d.profiles) sel.add(new Option(n, n));
+        sel.value = d.active ?? "";
+        sel.disabled = false;
+        row.hidden = !d.profiles.length;
+      } catch (e) {
+        row.hidden = true;                              // older server or another origin
+      }
+    }
+    $("profile").onchange = async e => {
+      const sel = e.target, name = sel.value;
+      sel.disabled = true;
+      try {
+        const r = await fetch(base + "/profile", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+        showNote(t("note.profile_restarting", "restarting with profile {name}…", { name }));
+        profileTimer = setTimeout(loadProfiles, 20000);   // if the stream never returns, unlock the select
+      } catch (err) {
+        showNote(t("note.profile_failed", "profile change failed: {error}", { error: err.message }), "bad");
+        sel.value = activeProfile ?? "";
+        sel.disabled = false;
+      }
+    };
+
     // ── auto-squeeze and auto-center: plain arithmetic on the page's own samples ──
     // Nothing here touches the detector or its events, so it keeps working if that is
     // split off. One idea runs through it: a reading g sits at dial fraction
@@ -1727,7 +1780,7 @@
       es = new EventSource(base + "/stream");
 
       // the server replays the last 60 s on every (re)connect, so start clean
-      es.onopen = () => { resetState(); setStatus("status.connected", "connected", "live"); };
+      es.onopen = () => { resetState(); setStatus("status.connected", "connected", "live"); loadProfiles(); };
 
       es.onmessage = e => {
         const d = JSON.parse(e.data);

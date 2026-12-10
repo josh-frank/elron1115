@@ -41,8 +41,8 @@ tagged `rebound`: structure only, filter them if you don't want them.
 Use:
     from elron1115 import Detector, load_params, srt_header
 
-    det = Detector(load_params())            # ./default.elron1115.toml, else built-in defaults
-    det = Detector(load_params("cans"))      # ./cans.elron1115.toml (or a path to any .toml)
+    det = Detector(load_params())            # ./profiles/default.elron1115.toml, else built-in defaults
+    det = Detector(load_params("cans"))      # ./profiles/cans.elron1115.toml (or a path to any .toml)
     det = Detector(load_params(sets=["start_pct=8"]))   # --set style overrides on top
     ...
     ev = det.feed(t, g)                      # t: seconds (any origin), g: uS or None
@@ -76,6 +76,8 @@ Notes:
 import bisect
 import json
 import math
+import os
+import re
 import tomllib                      # Python 3.11+; on older: `import tomli as tomllib`
 from collections import deque
 from dataclasses import dataclass, fields
@@ -432,15 +434,16 @@ class Detector:
 # --- profiles: params from TOML, then --set overrides -------------------------
 # Precedence, lowest to highest: dataclass defaults < TOML profile < --set overrides.
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_PROFILE = BASE_DIR / "default.elron1115.toml"
+PROFILES_DIR = BASE_DIR / "profiles"
+DEFAULT_PROFILE = PROFILES_DIR / "default.elron1115.toml"
 PROFILE_SUFFIX = ".elron1115.toml"
 
 
 def resolve_profile(profile=None):
     """-> Path of the TOML file to use, or None for the built-in defaults.
 
-    profile=None   -> default.elron1115.toml next to this file, if it exists, else None.
-    "cans"         -> cans.elron1115.toml next to this file.
+    profile=None   -> profiles/default.elron1115.toml next to this file, if it exists, else None.
+    "cans"         -> profiles/cans.elron1115.toml next to this file.
     anything else  -> treated as a path (absolute, or relative to the working directory).
     An explicitly requested profile that doesn't exist raises FileNotFoundError.
     """
@@ -448,12 +451,36 @@ def resolve_profile(profile=None):
         return DEFAULT_PROFILE if DEFAULT_PROFILE.is_file() else None
     prof = str(profile)
     if "/" not in prof and "\\" not in prof and not prof.endswith(".toml"):
-        path = BASE_DIR / (prof + PROFILE_SUFFIX)
+        path = PROFILES_DIR / (prof + PROFILE_SUFFIX)
     else:
         path = Path(prof).expanduser()
     if not path.is_file():
         raise FileNotFoundError(f"profile {profile!r} not found (looked for {path})")
     return path
+
+
+PROFILE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def list_profiles():
+    """Names (without .elron1115.toml) of the profiles in profiles/, sorted. Only plain
+    names that resolve_profile() accepts as a bare name are listed."""
+    try:
+        files = os.listdir(PROFILES_DIR)
+    except OSError:
+        return []
+    names = (f[:-len(PROFILE_SUFFIX)] for f in files if f.endswith(PROFILE_SUFFIX))
+    return sorted(n for n in names
+                  if PROFILE_NAME_RE.fullmatch(n) and (PROFILES_DIR / (n + PROFILE_SUFFIX)).is_file())
+
+
+def profile_name(profile=None):
+    """Short name of the profile in effect when it lives in profiles/ (what list_profiles()
+    returns), else None: built-in defaults, or a TOML loaded from some other path."""
+    path = resolve_profile(profile)
+    if path is not None and path.parent == PROFILES_DIR and path.name.endswith(PROFILE_SUFFIX):
+        return path.name[:-len(PROFILE_SUFFIX)]
+    return None
 
 
 def params_from_toml(path, base=None):
@@ -500,8 +527,8 @@ def load_params(profile=None, sets=None):
 def add_profile_args(parser):
     """Add --profile and --set to an argparse parser; pair with params_from_args()."""
     parser.add_argument("--profile", metavar="NAME_OR_PATH",
-                        help="TOML profile: a name (NAME.elron1115.toml next to elron1115.py) "
-                             "or a path. Default: default.elron1115.toml")
+                        help="TOML profile: a name (profiles/NAME.elron1115.toml next to elron1115.py) "
+                             "or a path. Default: profiles/default.elron1115.toml")
     parser.add_argument("--set", dest="sets", action="append", metavar="NAME=VALUE",
                         help="override one parameter on top of the profile (repeatable)")
 

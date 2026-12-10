@@ -48,6 +48,8 @@
   "note.no_squeeze": "сжатие не обнаружено: сидите спокойно, крепко сожмите, отпустите и повторите",
   "note.squeeze_config": "настройка по сжатию: проверьте AUTO_SQUEEZE_START и AUTO_SQUEEZE_SWEEP",
   "note.set_up": "настроено: сжатие +{rise}%, отклонение на {swept}% шкалы",
+  "note.profile_restarting": "перезапуск с профилем {name}…",
+  "note.profile_failed": "не удалось сменить профиль: {error}",
   "toast.rebound": "отскок",
   "status.connecting": "подключение",
   "status.connected": "подключено",
@@ -59,6 +61,7 @@
   "label.language": "язык",
   "label.light": "светлая",
   "label.dark": "тёмная",
+  "label.profile": "профиль",
   "label.left": "левша",
   "title.left": "прибор для левши: управление справа"
 }

@@ -48,6 +48,8 @@
   "note.no_squeeze": "no squeeze seen: sit still, squeeze firmly, let go, then try again",
   "note.squeeze_config": "auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP",
   "note.set_up": "set up: squeeze +{rise}% swept {swept}% of the dial",
+  "note.profile_restarting": "restarting with profile {name}…",
+  "note.profile_failed": "profile change failed: {error}",
   "toast.rebound": "rebound",
   "status.connecting": "connecting",
   "status.connected": "connected",
@@ -59,6 +61,7 @@
   "label.language": "language",
   "label.light": "light",
   "label.dark": "dark",
+  "label.profile": "profile",
   "label.left": "left",
   "title.left": "left-handed meter: controls on the right"
 }
