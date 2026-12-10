@@ -2,6 +2,15 @@
 
 <small>Electropsychometry Live Read-out Node (on a 1115)</small>
 
+## What's an electropsychometer?
+
+An electropsychometer measures skin resistance (electricity flow), and consists of:
+1. a low-voltage circuit
+2. a pair of electrodes
+3. a readout (meter)
+
+Skin resistance was discovered by several physicians independently, starting in the late 19th century. The electrpsychometer was probably<a href="#notes">*</a> invented by chiropractor and engineer [Volney Mathison](https://en.wikipedia.org/wiki/Volney_Mathison) (1897-1965). It is most known for its role in auditing, the core and main practice of scientology - both created by Mathison's much-better-known colleague and onetime collaborator, L. Ron Hubbard.
+
 ## Installation/Setup
 
 - Set up your Raspberry Pi for gadget mode and run `bash ./install.sh`
@@ -15,6 +24,7 @@
 - Use a few drops of pure glycerine or other humectant on the hands to improve conductance.
 - Use a computer with a plastic or insulated case. Touching a metal computer case can cause interference.
 - Use a laptop running from its own battery power. Mains electricity can cause its own distinctive form of interference: visible as a distinct 'wobbling' sine wave (especially noticeable in glow mode).
+- Test your board/resistor with a multimeter; don't assume the rated power/resistance is correct.
 
 ## Diagram
 
@@ -30,17 +40,17 @@
 
 ## Why?
 
-For those who do practice scientology, this software introduces innovations designed to make metering (particularly solo metering) much easier. I hope someday, in a more tolerant and understanding time, scientologists and their orgs will recognize how helpful these features would be for auditing: automatic TA counter, needle centering, and can-squeeze calibration, plus hands-free display modes, remote streaming and more. Furthermore, the cost and logistics savings from using a virtual meter are undeniable; the bill of materials for `elron1115` is less than US$50 even at retail.
+For those who do practice scientology: this software introduces innovations designed to make metering (particularly solo metering) much easier. I hope someday, in a more tolerant and understanding time, scientologists and their orgs will recognize how helpful these features would be for auditing: automatic TA counter, needle centering, and can-squeeze calibration, plus hands-free display modes, remote streaming and more. Furthermore, the cost and logistics savings from using a virtual meter are undeniable; the bill of materials for `elron1115` is less than US$50 even at retail.
 
 However, more importantly, taking a bigger-picture perspective should make it clear that a truly open-source virtual meter, like an open-source internet, forces electropsychometry to remain free, whether powerful people want it that way or not. Transparency is an antiseptic. The electropsychometer is a powerful tool that can be used abusively and manipulatively, and my hope is that making this meter available to anyone who cares to study it will help end that abuse and manipulation, or at least make it more difficult by raising awareness.
 
-For those who don't practice scientology: electropsychometry is fascinating. It's also, by its nature, invasive, and the adversarial form, made so notorious by L. Ron Hubbard, is controversial for its susceptibility to bias, apophenia and many forms of abuse. But, practiced alone or with those you trust, it can be terrific fun. You really don't need to endorse L. Ron Hubbard or his beliefs, or even understand them very well at all, to find enjoyment from electropsychometry. It's easy to use an e-meter, and get great reads, with relatively little practice.
+For those who don't practice scientology: electropsychometry is fascinating. It's also, by its nature, invasive. And, the most well-known form, the adversarial form made so notorious by Hubbard, is controversial for good reason: susceptibility to bias, apophenia and many forms of abuse. But, practiced alone or with those you trust, electropsychometry can be terrific fun. You really don't need to endorse Hubbard or his beliefs, or even understand them very well at all, to find enjoyment from electropsychometry. It's easy to use an e-meter, and get great reads, with relatively little practice.
 
 ## Disclaimers
 
 <small>
 
-**Not a medical device.** `elron1115` is software for a hobbyist electronics project that measures the small amount of electricity that passes through skin. This is called electrodermal activity (EDA), also known as galvanic skin response (GSR) or skin conductance. `elron1115` does not diagnose, treat, cure or prevent any disease or condition. Nothing it produces (readings, charts, detected events, or the session files it records) constitutes medical advice or a medical record.
+**Not a medical device.** `elron1115` is software for a hobbyist electronics project that measures the small amount of electricity passing through skin, called electrodermal activity (EDA), also known as galvanic skin response (GSR) or skin conductance. `elron1115` does not diagnose, treat, cure or prevent any disease or condition. Nothing it produces (readings, charts, detected events, or the session files it records) constitutes medical advice or a medical record.
 
 **Not affiliated.** `elron1115` is maintained as an independent endeavor not affiliated with, endorsed by or sponsored by the Church of Scientology, the Religious Technology Center, or any of their affiliated organizations. The interface is inspired by a device called the electropsychometer, Hubbard Electrometer or e-meter. All names and marks referred to here belong to their respective owners; they are used for strictly descriptive purposes only, and not as a claim of any kind to any rights whatsoever.
 
@@ -49,3 +59,11 @@ For those who don't practice scientology: electropsychometry is fascinating. It'
 **No warranty.** This software is provided "as is", without any warranty of any kind.
 
 </small>
+
+<hr />
+
+<div id='notes'>
+
+<note>* This attribution does not necessarily apply for the scientology e-meter in its later developed form. Mathison filed his US patent application for an "Electropsychometer or Bioelectronic Instrument" in 1951, granted as US Patent No. 2,684,670, and [the Smithsonian Institution's National Museum of American History identifies Mathison as the inventor of the electropsychometer](https://americanhistory.si.edu/collections/object/nmah_725466), while noting Hubbard's later development and modifications for scientology use, as well as the Church of Scientology's introduction of the term 'e-meter.' </note>
+
+</div>
