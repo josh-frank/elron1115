@@ -30,6 +30,7 @@ from collections import deque
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import read                                       # ../read.py: the ADS1115 reader
+from elron1115 import add_profile_args, params_from_args   # ../elron1115.py: profile TOML (r_ref_ohm, vcc_v)
 
 # ---- units (edit this) ----
 UNIT_SCALE = 1e9           # 1e6 = µS (default), 1e9 = nS
@@ -169,7 +170,7 @@ def rgb_to_256(rgb):
 HZ = 50                    # samples per second asked of the ADS1115 reader
 
 
-def reader_thread(q, bus_no, addr):
+def reader_thread(q, bus_no, addr, params):
     """read.run, with its µS frames turned into the queue items the UI expects:
     a number in our unit, None for out of range, or an error string."""
     def emit(frame):
@@ -179,7 +180,8 @@ def reader_thread(q, bus_no, addr):
     def on_error(e):
         q.put(f"{type(e).__name__}: {e}")
 
-    read.run(emit, time.monotonic, bus_no, addr, HZ, on_error)
+    read.run(emit, time.monotonic, bus_no, addr, HZ, on_error,
+             r_ref=params.r_ref_ohm, vcc=params.vcc_v)
 
 
 # --- state ------------------------------------------------------------------
@@ -373,12 +375,17 @@ def main():
                     help="max character columns (default: fill terminal width)")
     ap.add_argument("--half-rows", type=int, default=0,
                     help="max character rows above/below center (default: fill height)")
+    add_profile_args(ap)
     args = ap.parse_args()
+    try:
+        params = params_from_args(args)                # defaults < profile TOML < --set
+    except (ValueError, FileNotFoundError) as e:
+        ap.error(str(e))
 
     locale.setlocale(locale.LC_ALL, "")               # needed for block characters
     q = queue.Queue()
     threading.Thread(target=reader_thread, daemon=True,
-                     args=(q, args.bus, args.addr)).start()
+                     args=(q, args.bus, args.addr, params)).start()
     try:
         curses.wrapper(ui, args, q)
     except KeyboardInterrupt:

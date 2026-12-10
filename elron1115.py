@@ -114,6 +114,8 @@ class Params:
     tonic_osc_win_s: float = 5.0    # changes are counted over this long
     tonic_turns: float = 6.0        # this many in the window opens a TONIC_READ
     tonic_hold_s: float = 2.0       # ...which ends after this long without another
+    r_ref_ohm: float = 100_000.0    # hardware (read.py, not the detector): the reference resistor, ohms
+    vcc_v: float = 3.3              # hardware (read.py, not the detector): the supply across it, volts
 
 
 HIST_S = 60.0
@@ -489,7 +491,10 @@ def load_params(profile=None, sets=None):
     path = resolve_profile(profile)
     if path is not None:
         base = params_from_toml(path, base)
-    return params_from_sets(sets, base)
+    p = params_from_sets(sets, base)
+    if not (p.r_ref_ohm > 0 and p.vcc_v > 0):
+        raise ValueError(f"r_ref_ohm and vcc_v must be positive (got {p.r_ref_ohm}, {p.vcc_v})")
+    return p
 
 
 def add_profile_args(parser):

@@ -9,6 +9,8 @@ min_rate_pct_s  = 1.0    # must be moving at least this fast (drift is ~0.25)
 rate_win_s      = 0.5    # window for the peak-speed measurement
 gap_s           = 1.0    # a hole in the data longer than this = lost contact
 slow_tau_s      = 60.0   # slow baseline, logged/displayed as context only
+r_ref_ohm       = 100000.0  # hardware: reference resistor of the divider, ohms (read.py)
+vcc_v           = 3.3    # hardware: supply across the divider, volts (read.py)
 
 # --- dynamics: how the signal behaves ----------------------------------------
 settle_s        = 3.0    # signal must be flat this long before arming

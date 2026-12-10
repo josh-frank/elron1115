@@ -631,7 +631,8 @@ class Handler(BaseHTTPRequestHandler):
 
 for p in rec.recover():
     print(f"recovered unfinished session -> {p}")
-threading.Thread(target=read.run, args=(publish, now, args.bus, args.addr, args.hz), daemon=True).start()
+threading.Thread(target=read.run, args=(publish, now, args.bus, args.addr, args.hz),
+                 kwargs=dict(r_ref=params.r_ref_ohm, vcc=params.vcc_v), daemon=True).start()
 if not args.no_record:
     rec.start()                                        # record from launch; stop it from the GUI
     print("recording started automatically (--no-record to disable)")
