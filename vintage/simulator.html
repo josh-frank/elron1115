@@ -547,7 +547,7 @@
   </div>
 
   <script>
-    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the F/Ns, the R/Ss and the LFBDs are written) and a stream of {t, g} frames built from them.
+    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the F/Ns, the R/Ss, THETA BOP and the LFBDs are written) and a stream of {t, g} frames built from them.
     // The other reads and the needle patterns only light their LEDs for now.
 
     // ── segment LCDs (same helper as mkvii.html) ──
@@ -643,6 +643,11 @@
         [3.92, 0.095], [4.38, -0.105], [5.3, -0.025], [6.21, 0.1], [6.71, -0.08], [7.46, 0.18], [7.75, -0.18], [8.21, 0.205],
         [8.79, -0.17], [9.38, 0.08], [9.67, -0.105], [10.96, 0.045], [11.25, 0]]
       },
+
+      // Theta bop: a small, quick, perfectly even swing, like a clock pendulum. Measured from video (theta_bop.gif):
+      // 8 cycles, period 0.82 s, ±0.043 of the dial around where the needle was, first swing toward RISE.
+      // Loops until pressed again, then drifts back.
+      "theta-bop": { loop: 1, keys: [[0, 0], [0.205, -0.043], [0.615, 0.043], [1.025, -0.043]] },
 
       // Long fall blowdowns: the needle falls and keeps going because the resistance has really dropped, so the
       // baseline moves: the TA comes down 1/4, 1/2 or 1 division and stays there (the meter's needle runs off to FALL
