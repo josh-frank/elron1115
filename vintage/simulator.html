@@ -547,7 +547,7 @@
   </div>
 
   <script>
-    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the four F/Ns and the three LFBDs are written) and a stream of {t, g} frames built from them.
+    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the F/Ns, the R/Ss and the LFBDs are written) and a stream of {t, g} frames built from them.
     // The other reads and the needle patterns only light their LEDs for now.
 
     // ── segment LCDs (same helper as mkvii.html) ──
@@ -627,6 +627,22 @@
       "medium-fn": { loop: 1, keys: [[0, 0], [2, 0.215], [5, -0.11], [8, 0.215]] },
       "large-fn": { loop: 1, keys: [[0, 0], [2, 0.43], [5, -0.22], [8, 0.43]] },
       "pin-to-pin-fn": { loop: 1, fixed: true, keys: [[0, 0], [1.5, 0.55], [4.5, -0.55], [7.5, 0.55]] },
+
+      // Rock slams: fast, irregular, crashing swings both ways, roughly a second a cycle, then back to the baseline.
+      // MEDIUM is transcribed from video (medium_rs.gif, 25 fps): the needle's angle measured frame by frame, every
+      // turnaround made a keyframe, the clip's 0.5 s of stillness trimmed off the front. Its RISE swings stopped at
+      // the left peg in the video (the needle there sat a little left of SET), so they may have wanted to go further.
+      // SMALL is MEDIUM at half size. Both play once (about 11 s) and drift back; add loop to keep them going.
+      "medium-rs": {
+        keys: [[0, 0], [0.42, -0.27], [0.88, 0.22], [1.33, -0.17], [2.13, 0.36], [2.46, -0.36], [2.96, 0.4], [3.54, -0.31],
+        [3.92, 0.19], [4.38, -0.21], [5.3, -0.05], [6.21, 0.2], [6.71, -0.16], [7.46, 0.36], [7.75, -0.36], [8.21, 0.41],
+        [8.79, -0.34], [9.38, 0.16], [9.67, -0.21], [10.96, 0.09], [11.25, 0]]
+      },
+      "small-rs": {
+        keys: [[0, 0], [0.42, -0.135], [0.88, 0.11], [1.33, -0.085], [2.13, 0.18], [2.46, -0.18], [2.96, 0.2], [3.54, -0.155],
+        [3.92, 0.095], [4.38, -0.105], [5.3, -0.025], [6.21, 0.1], [6.71, -0.08], [7.46, 0.18], [7.75, -0.18], [8.21, 0.205],
+        [8.79, -0.17], [9.38, 0.08], [9.67, -0.105], [10.96, 0.045], [11.25, 0]]
+      },
 
       // Long fall blowdowns: the needle falls and keeps going because the resistance has really dropped, so the
       // baseline moves: the TA comes down 1/4, 1/2 or 1 division and stays there (the meter's needle runs off to FALL
