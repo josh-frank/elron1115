@@ -962,7 +962,7 @@
     // ── signal ──
     const SMOOTH_TAU_S = 0.15;
     let smooth = null, lastT = null, es = null, lastRx = 0, demo = false, demoTimer = null, realRef = ref;
-    // ?simulator=<id>: frames come from drills.html?meter=<id> in another tab, not from the pi (bare ?simulator pairs with bare ?meter)
+    // ?simulator=<id>: frames come from simulator.html?meter=<id> in another tab, not from the pi (bare ?simulator pairs with bare ?meter)
     const SIM = new URLSearchParams(location.search).get("simulator");
     let bc = null;
     function status(text, on) { const l = $("lamp"); l.title = text.toLowerCase(); l.setAttribute("aria-label", "signal: " + text.toLowerCase()); l.classList.toggle("on", !!on); }
