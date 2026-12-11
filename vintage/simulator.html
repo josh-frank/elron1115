@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>elron1115 · drills simulator simulator</title>
+  <title>elron1115 · drills simulator</title>
   <style>
     /* Michroma (Vernon Adams, SIL OFL 1.1): a free stand-in for Microgramma / Eurostile Extended. Embedded so it loads with no network. */
     @font-face {
@@ -194,9 +194,9 @@
       gap: 1cqw;
     }
 
+    .side { padding-top: 6.3cqw; }
     .side.l { grid-column: 1; }
-    .side.r { grid-column: 11; padding-top: 6.3cqw; }
-    .side.l { padding-top: 6.3cqw; }
+    .side.r { grid-column: 11; }
 
     .label {
       text-align: center;
@@ -398,7 +398,6 @@
       background: linear-gradient(158deg, #ffffff26 0%, #ffffff08 34%, #ffffff00 35%);
     }
 
-    /* the small SIZE window on the left, the read window on the right */
     /* the SIZE bar: a row of red LEDs behind a smoked window, lit from the left up to the current size */
     .ledbar {
       display: grid;
@@ -547,8 +546,10 @@
   </div>
 
   <script>
-    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the F/Ns, the R/Ss, THETA BOP and the LFBDs are written) and a stream of {t, g} frames built from them.
-    // The other reads and the needle patterns only light their LEDs for now.
+    // elron1115 drills simulator. Working so far: TA ▲/▼, the SIZE bar, and the read player, which turns a read key into a
+    // stream of {t, g} frames (the same shape read.py emits). Written reads: CAL CHECK, the floating needles (F/N), the
+    // rock slams (R/S), THETA BOP, every FALL / LF key, and the LFBD blowdowns. The other reads and the needle patterns
+    // only light their LEDs for now (their keys are tooltipped "not written yet").
 
     // ── segment LCDs (same helper as mkvii.html) ──
     // data-cells = how many digit cells; data-dp = which cells have a decimal point ("all", or e.g. "0,2").
@@ -577,19 +578,17 @@
     }
     Object.keys(LCD).forEach(id => lcd(id));
 
-    // ── LEDs: one needle pattern lit at a time (the read keys' LEDs belong to the player, below) ──
-    const group = sel => {
-      const keys = [...document.querySelectorAll(sel)];
-      keys.forEach(k => {
-        k.setAttribute("aria-pressed", "false");
-        k.addEventListener("click", () => {
-          const on = k.getAttribute("aria-pressed") !== "true";
-          keys.forEach(o => o.setAttribute("aria-pressed", String(o === k && on)));
-        });
+    // ── needle pattern LEDs: one lit at a time (the read keys' LEDs belong to the player, below) ──
+    const patKeys = [...document.querySelectorAll("[data-pat]")];
+    patKeys.forEach(k => {
+      k.setAttribute("aria-pressed", "false");
+      k.addEventListener("click", () => {
+        const on = k.getAttribute("aria-pressed") !== "true";
+        patKeys.forEach(o => o.setAttribute("aria-pressed", String(o === k && on)));
       });
-    };
-    group("[data-pat]");
-    // ── simulator state ──
+    });
+
+    // ── simulator constants ──
     // Like the real simulator, this stands in for the cans: it presents a resistance, and a meter reads it.
     // The tone arm (TA) is the baseline. TA ▲/▼ set it, and that setting is saved as home: RESTART always comes back to it.
     // Some reads move the baseline away from home (a blowdown); the TA window always shows the TA going out right now.
@@ -615,6 +614,26 @@
     //          "stay" – wherever it got to becomes the new baseline (and the TA window shows it).
     //   fixed: SIZE doesn't scale it (CAL CHECK is the yardstick everything else is measured against).
     const DRIFT_S = 2;                                               // how long a "return" takes to drift home
+
+    // Falls: the needle drops `inches` to the right of where it was, then comes back. One shape for every size:
+    //   • FALL_DIAL_PER_IN of the dial per inch, so 2" is 0.38 (measured from video; CAL CHECK, 1/3 dial, is the yardstick);
+    //   • the drop takes FALL_DROP_S whatever its size, so a longer fall is a faster needle;
+    //   • the way back takes FALL_BACK_S per inch (a steady speed, so a longer fall takes longer to come home).
+    // That makes 2" drop 1.8 s and return over 8.2 s (10 s in all), the one that was fitted to video. The other sizes
+    // are that shape scaled, and haven't been checked against their own clips. Falls are fixed: SIZE doesn't change them.
+    // A calibrated mkvii has its pegs at ±0.5, so anything past 0.5 / 0.19 = 2.63" (the 2 3/4" and 3" LFs) runs into the right peg.
+    const FALL_DIAL_PER_IN = 0.19, FALL_DROP_S = 1.8, FALL_BACK_S = 4.1;
+    const fall = inches => ({
+      fixed: true,
+      keys: [[0, 0], [FALL_DROP_S, FALL_DIAL_PER_IN * inches], [FALL_DROP_S + FALL_BACK_S * inches, 0]],
+    });
+    // Every fall key, by data-read id: sF are the small ones (up to 3/4"), then FALL, then the long falls (2" and up).
+    const FALLS = {
+      "sf-1-4": 1 / 4, "sf-1-2": 1 / 2, "sf-3-4": 3 / 4,
+      "fall-1": 1, "fall-1-1-4": 1 + 1 / 4, "fall-1-1-2": 1 + 1 / 2, "fall-1-3-4": 1 + 3 / 4,
+      "lf-2": 2, "lf-2-1-4": 2 + 1 / 4, "lf-2-1-2": 2 + 1 / 2, "lf-2-3-4": 2 + 3 / 4, "lf-3": 3,
+    };
+
     const READS = {
       "cal-check": { fixed: true, keys: [[0, 0], [3, 1 / 3], [6, 0]] },    // can squeeze: a slow 1/3-dial fall, 3 s down, 3 s back
 
@@ -656,12 +675,14 @@
       "lfbd-1-2": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.5]] },
       "lfbd-1": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -1]] },
     };
+    for (const [id, inches] of Object.entries(FALLS)) READS[id] = fall(inches);
 
-    // Dial units -> conductance. Like the real thing the simulator only presents a resistance; the needle's
-    // swing is up to the meter's sensitivity. A position moves log-conductance in proportion, scaled so that
-    // a calibrated meter shows it at that size: at TA 2.5, SENS at 12 o'clock (×√2 on mkvii / mkv, 5 on hm4)
-    // and boost centred, the vintage meters' bridge (BRIDGE_R in mkvii.html) moves 1/3 dial for CAL CHECK.
-    // Set SENS so CAL CHECK falls 1/3 dial at your TA, and every other read comes out at its proper size.
+    // ── dial units -> conductance ──
+    // Like the real thing the simulator only presents a resistance; the needle's swing is up to the meter's
+    // sensitivity. A position moves log-conductance in proportion, scaled so that a calibrated meter shows it at that
+    // size: at TA 2.5, SENS at 12 o'clock (×√2 on mkvii / mkv, 5 on hm4) and boost centred, the vintage meters' bridge
+    // (BRIDGE_R in mkvii.html) moves 1/3 dial for CAL CHECK. Set SENS so CAL CHECK falls 1/3 dial at your TA, and
+    // every other read comes out at its proper size.
     const DIAL_LN = (() => {
       const R = 21250e-6, V = g => 1 / (1 + R * g), SLOPE = R / Math.pow(1 + R * 10, 2), SENS_12 = Math.SQRT2;
       const g0 = gOfTa(2.5), V1 = V(g0) - 2 * (1 / 3) * SLOPE / SENS_12;  // full dial = needle scale −1..+1, so 1/3 dial = 2/3
@@ -680,11 +701,13 @@
       return k[k.length - 1][1];
     }
 
+    // ── simulator state ──
     // home: the baseline TA ▲/▼ set (RESTART comes back here); ta: the baseline now (a "stay" read moves it)
     // play: { id, t0 } while a read is going; pos: where it has the needle, { dial, ta } from the baseline
     // drift: { dial, ta, t0 } – a "return" read that ended or was cut off, easing back to the baseline
-    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, play: null, pos: { dial: 0, ta: 0 }, drift: null };
+    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, shown: null, play: null, pos: { dial: 0, ta: 0 }, drift: null };
     const T0 = performance.now();                                    // t counts from page load, like serve.py's now()
+    const now = () => (performance.now() - T0) / 1000;
     const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
 
     // The one place every frame passes through: {t, g}, the same shape read.py emits, t in s and g in µS.
@@ -696,7 +719,6 @@
 
     // Each frame: the baseline, plus the read (scaled by SIZE unless it's fixed), plus whatever is still drifting home.
     // The TA window shows the TA of what's going out right now, so it moves with the read (2 decimals, 3 digits).
-    const now = () => (performance.now() - T0) / 1000;
     const gOf = (ta, dial) => gOfTa(Math.min(TA_OPEN - 0.01, Math.max(TA_0 + 0.01, ta))) * Math.exp(DIAL_LN * dial);
     function drifting(t) {                                           // what's left of the drift home, eased like the keyframes
       const d = sim.drift; if (!d) return { dial: 0, ta: 0 };
@@ -704,6 +726,12 @@
       const left = (1 + Math.cos(Math.PI * s)) / 2;
       return { dial: d.dial * left, ta: d.ta * left };
     }
+
+    // ── the player: a read key starts its read from the top, cutting off whatever was playing
+    //    (pressing a looping read again just stops it) ──
+    const readKeys = [...document.querySelectorAll("[data-read]")];
+    const lit = id => readKeys.forEach(k => k.setAttribute("aria-pressed", String(k.dataset.read === id)));
+
     // The read that's playing stops (it ended, or was cut off): a "return" read hands where it got to over to the
     // drift, a "stay" read folds it into the baseline.
     function finish(t) {
@@ -727,11 +755,6 @@
       const shown = taOfG(sim.frame.g).toFixed(2);
       if (shown !== sim.shown) { sim.shown = shown; lcd("lcd-read", shown); }
     }
-
-    // ── the player: a read key starts its read from the top, cutting off whatever was playing
-    //    (pressing a looping read again just stops it) ──
-    const readKeys = [...document.querySelectorAll("[data-read]")];
-    const lit = id => readKeys.forEach(k => k.setAttribute("aria-pressed", String(k.dataset.read === id)));
     function play(id) {
       const read = READS[id];
       if (!read) return;                                             // not written yet
@@ -747,6 +770,7 @@
       if (!READS[k.dataset.read]) k.title = "not written yet";
       k.addEventListener("click", () => play(k.dataset.read));
     });
+
     // The clock. While you watch the meter, this tab is in the background, and browsers slow a background
     // tab's timers to about once a second. A worker's timers aren't slowed, so a tiny worker keeps the beat.
     try {
@@ -757,7 +781,7 @@
       setInterval(tick, 1000 / HZ);                                  // no workers here: a plain timer still works up front
     }
 
-    // ── displays ──
+    // ── SIZE bar ──
     const bar = document.getElementById("size-bar");
     bar.style.setProperty("--n", SIZE_N);
     bar.setAttribute("aria-valuemax", SIZE_N);
@@ -790,15 +814,17 @@
       ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => key.addEventListener(ev, stop));
       key.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } });
     }
-    show();
-    tick();
 
+    // RESTART snaps straight back to the saved baseline, mid-read, mid-drift or after a blowdown
     document.querySelector('[data-ctl="restart"]').addEventListener("click", () => {
-      sim.play = null; sim.drift = null; sim.pos = { dial: 0, ta: 0 };   // snaps straight back to the saved baseline,
-      sim.ta = sim.home;                                                  // mid-read, mid-drift or after a blowdown
+      sim.play = null; sim.drift = null; sim.pos = { dial: 0, ta: 0 };
+      sim.ta = sim.home;
       document.querySelectorAll("[aria-pressed]").forEach(k => k.setAttribute("aria-pressed", "false"));
       tick();
     });
+
+    show();
+    tick();
   </script>
 </body>
 
