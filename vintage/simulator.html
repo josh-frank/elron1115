@@ -547,7 +547,7 @@
   </div>
 
   <script>
-    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK and the four F/Ns are written) and a stream of {t, g} frames built from them.
+    // So far: TA ▲/▼, the SIZE bar, the read player (CAL CHECK, the four F/Ns and the three LFBDs are written) and a stream of {t, g} frames built from them.
     // The other reads and the needle patterns only light their LEDs for now.
 
     // ── segment LCDs (same helper as mkvii.html) ──
@@ -591,7 +591,8 @@
     group("[data-pat]");
     // ── simulator state ──
     // Like the real simulator, this stands in for the cans: it presents a resistance, and a meter reads it.
-    // The tone arm (TA) is the baseline, set by TA ▲/▼; the TA window shows it (e.g. 2.50) when nothing is playing.
+    // The tone arm (TA) is the baseline. TA ▲/▼ set it, and that setting is saved as home: RESTART always comes back to it.
+    // Some reads move the baseline away from home (a blowdown); the TA window always shows the TA going out right now.
     // It goes out as conductance via the tone arm law (hub.md; the same TA_0 / TA_SPAN / TA_R as mkvii.html),
     // so a meter showing this stream reads the same TA back.
     const TA_0 = 0.941, TA_SPAN = 5.559, TA_R = 21250, TA_OPEN = TA_0 + TA_SPAN;
@@ -601,25 +602,38 @@
     const gOfTa = ta => 1e6 / (TA_R * (ta - TA_0) / (TA_OPEN - ta)); // TA -> µS (2.5 -> ~120.7)
     const taOfG = g => { const R = 1e6 / g; return TA_0 + TA_SPAN * R / (R + TA_R); };   // µS -> TA, the other way
 
-    // ── reads: keyframes in dial units ──
+    // ── reads: keyframes ──
     // A read is a list of [seconds, position] keyframes, eased with a half cosine from one to the next
-    // (so alternating peaks at equal spacing make a clean sine). Position is how far the needle sits from SET,
-    // as a fraction of the whole dial: + toward FALL (right, conductance up), − toward RISE (left).
-    //   once:  plays through, then holds its last position until another read starts.
+    // (so alternating peaks at equal spacing make a clean sine). Position is measured from the baseline, in:
+    //   dial units (the default): a fraction of the whole dial, + toward FALL (right, conductance up), − toward RISE;
+    //   TA units (unit: "ta"):    tone arm, so − is the TA coming down (a blowdown) and + going up.
+    // Options:
     //   loop:  the index of a keyframe; after the last keyframe it cycles back there (last should equal it).
+    //          Without it the read plays once.
+    //   after: what happens when the read ends, or is cut off (pressed again, another read, …):
+    //          "return" (the default) – the needle drifts back to the baseline over DRIFT_S;
+    //          "stay" – wherever it got to becomes the new baseline (and the TA window shows it).
     //   fixed: SIZE doesn't scale it (CAL CHECK is the yardstick everything else is measured against).
+    const DRIFT_S = 2;                                               // how long a "return" takes to drift home
     const READS = {
       "cal-check": { fixed: true, keys: [[0, 0], [3, 1 / 3], [6, 0]] },    // can squeeze: a slow 1/3-dial fall, 3 s down, 3 s back
 
-      // Floating needles: a slow, even sine, 3 s each way, starting from SET and going toward RISE first. They loop until
-      // pressed again. LARGE is the one on video: SET to ~5 boxes into RISE, then ~2 boxes into FALL (mkvii's dial has
-      // 6 boxes a side past a small gap at SET, so that's −0.43 and +0.22 of the dial). MEDIUM and SMALL are LARGE at
-      // 1/2 and 1/4. PIN-TO-PIN goes peg to peg (±0.5 is the pins; ±0.55 makes sure it hits them), whatever the SIZE.
-      // The first leg starts at SET, so it's shorter than the 3 s legs that follow (same speed, less distance).
-      "small-fn": { loop: 1, keys: [[0, 0], [2, -0.11], [5, 0.055], [8, -0.11]] },
-      "medium-fn": { loop: 1, keys: [[0, 0], [2, -0.215], [5, 0.11], [8, -0.215]] },
-      "large-fn": { loop: 1, keys: [[0, 0], [2, -0.43], [5, 0.22], [8, -0.43]] },
-      "pin-to-pin-fn": { loop: 1, fixed: true, keys: [[0, 0], [1.5, -0.55], [4.5, 0.55], [7.5, -0.55]] },
+      // Floating needles: a slow, even sine, 3 s each way, starting from SET and falling first. They loop until
+      // pressed again, then drift back to the baseline. LARGE is the one on video: ~5 boxes into FALL and ~2 boxes into
+      // RISE (mkvii's dial has 6 boxes a side past a small gap at SET, so that's +0.43 and −0.22 of the dial). MEDIUM and
+      // SMALL are LARGE at 1/2 and 1/4. PIN-TO-PIN goes peg to peg (±0.5 is the pins; ±0.55 makes sure it hits them),
+      // whatever the SIZE. The first leg starts at SET, so it's shorter than the 3 s legs after it (same speed, less distance).
+      "small-fn": { loop: 1, keys: [[0, 0], [2, 0.11], [5, -0.055], [8, 0.11]] },
+      "medium-fn": { loop: 1, keys: [[0, 0], [2, 0.215], [5, -0.11], [8, 0.215]] },
+      "large-fn": { loop: 1, keys: [[0, 0], [2, 0.43], [5, -0.22], [8, 0.43]] },
+      "pin-to-pin-fn": { loop: 1, fixed: true, keys: [[0, 0], [1.5, 0.55], [4.5, -0.55], [7.5, 0.55]] },
+
+      // Long fall blowdowns: the needle falls and keeps going because the resistance has really dropped, so the
+      // baseline moves: the TA comes down 1/4, 1/2 or 1 division and stays there (the meter's needle runs off to FALL
+      // until its TA is brought down to match). A guess at the timing: the whole blowdown over 3 s.
+      "lfbd-1-4": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.25]] },
+      "lfbd-1-2": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.5]] },
+      "lfbd-1": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -1]] },
     };
 
     // Dial units -> conductance. Like the real thing the simulator only presents a resistance; the needle's
@@ -645,7 +659,10 @@
       return k[k.length - 1][1];
     }
 
-    const sim = { ta: TA_START, size: SIZE_START, frame: null, play: null, pos: 0 };   // play: { id, t0 } while a read is going
+    // home: the baseline TA ▲/▼ set (RESTART comes back here); ta: the baseline now (a "stay" read moves it)
+    // play: { id, t0 } while a read is going; pos: where it has the needle, { dial, ta } from the baseline
+    // drift: { dial, ta, t0 } – a "return" read that ended or was cut off, easing back to the baseline
+    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, play: null, pos: { dial: 0, ta: 0 }, drift: null };
     const T0 = performance.now();                                    // t counts from page load, like serve.py's now()
     const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
 
@@ -656,30 +673,51 @@
     const channel = METER === null ? null : new BroadcastChannel("elron1115:" + (METER || "default"));
     function send(frame) { if (channel) channel.postMessage(frame); }
 
-    // Each frame: the baseline (set with TA ▲/▼) plus the read, scaled by SIZE unless it's fixed.
+    // Each frame: the baseline, plus the read (scaled by SIZE unless it's fixed), plus whatever is still drifting home.
     // The TA window shows the TA of what's going out right now, so it moves with the read (2 decimals, 3 digits).
-    // A once read that has finished keeps its last position (sim.pos) and puts out its LED.
+    const now = () => (performance.now() - T0) / 1000;
+    const gOf = (ta, dial) => gOfTa(Math.min(TA_OPEN - 0.01, Math.max(TA_0 + 0.01, ta))) * Math.exp(DIAL_LN * dial);
+    function drifting(t) {                                           // what's left of the drift home, eased like the keyframes
+      const d = sim.drift; if (!d) return { dial: 0, ta: 0 };
+      const s = (t - d.t0) / DRIFT_S; if (s >= 1) { sim.drift = null; return { dial: 0, ta: 0 }; }
+      const left = (1 + Math.cos(Math.PI * s)) / 2;
+      return { dial: d.dial * left, ta: d.ta * left };
+    }
+    // The read that's playing stops (it ended, or was cut off): a "return" read hands where it got to over to the
+    // drift, a "stay" read folds it into the baseline.
+    function finish(t) {
+      const read = READS[sim.play.id], p = sim.pos, d = drifting(t);
+      if (read.after === "stay") sim.ta = taOfG(gOf(sim.ta + p.ta, p.dial));
+      else sim.drift = { dial: d.dial + p.dial, ta: d.ta + p.ta, t0: t };
+      sim.play = null; sim.pos = { dial: 0, ta: 0 };
+      lit(null);
+    }
     function tick() {
-      const t = (performance.now() - T0) / 1000;
+      const t = now();
       if (sim.play) {
         const read = READS[sim.play.id], u = t - sim.play.t0, k = read.keys;
-        sim.pos = at(read, u) * (read.fixed ? 1 : sim.size / SIZE_START);
-        if (read.loop == null && u >= k[k.length - 1][0]) { sim.play = null; lit(null); }
+        const x = at(read, u) * (read.fixed ? 1 : sim.size / SIZE_START);
+        sim.pos = read.unit === "ta" ? { dial: 0, ta: x } : { dial: x, ta: 0 };
+        if (read.loop == null && u >= k[k.length - 1][0]) finish(t);
       }
-      sim.frame = { t: +t.toFixed(3), g: +(gOfTa(sim.ta) * Math.exp(DIAL_LN * sim.pos)).toFixed(4) };
+      const d = drifting(t);
+      sim.frame = { t: +t.toFixed(3), g: +gOf(sim.ta + sim.pos.ta + d.ta, sim.pos.dial + d.dial).toFixed(4) };
       send(sim.frame);
       const shown = taOfG(sim.frame.g).toFixed(2);
       if (shown !== sim.shown) { sim.shown = shown; lcd("lcd-read", shown); }
     }
 
-    // ── the player: a read key starts its read from the top (pressing a looping read again stops it) ──
+    // ── the player: a read key starts its read from the top, cutting off whatever was playing
+    //    (pressing a looping read again just stops it) ──
     const readKeys = [...document.querySelectorAll("[data-read]")];
     const lit = id => readKeys.forEach(k => k.setAttribute("aria-pressed", String(k.dataset.read === id)));
     function play(id) {
       const read = READS[id];
       if (!read) return;                                             // not written yet
-      if (sim.play && sim.play.id === id && read.loop != null) { sim.play = null; sim.pos = 0; lit(null); return; }
-      sim.play = { id, t0: (performance.now() - T0) / 1000 };
+      const t = now(), again = sim.play && sim.play.id === id;
+      if (sim.play) finish(t);
+      if (again && read.loop != null) { tick(); return; }
+      sim.play = { id, t0: t };
       lit(id);
       tick();
     }
@@ -710,8 +748,8 @@
 
     // ── TA ▲/▼ and SIZE ▲/▼: press to step, hold to keep stepping (faster the longer it is held) ──
     const actions = {
-      "ta-up": () => { sim.ta = clampTa(sim.ta + TA_STEP); },
-      "ta-down": () => { sim.ta = clampTa(sim.ta - TA_STEP); },
+      "ta-up": () => { sim.home = sim.ta = clampTa(sim.ta + TA_STEP); },    // TA ▲/▼ set the baseline and save it as home
+      "ta-down": () => { sim.home = sim.ta = clampTa(sim.ta - TA_STEP); },
       "size-up": () => { sim.size = Math.min(SIZE_N, sim.size + 1); },
       "size-down": () => { sim.size = Math.max(1, sim.size - 1); },
     };
@@ -735,7 +773,8 @@
     tick();
 
     document.querySelector('[data-ctl="restart"]').addEventListener("click", () => {
-      sim.play = null; sim.pos = 0;                                  // snaps straight back to the baseline, mid-read or not
+      sim.play = null; sim.drift = null; sim.pos = { dial: 0, ta: 0 };   // snaps straight back to the saved baseline,
+      sim.ta = sim.home;                                                  // mid-read, mid-drift or after a blowdown
       document.querySelectorAll("[aria-pressed]").forEach(k => k.setAttribute("aria-pressed", "false"));
       tick();
     });
