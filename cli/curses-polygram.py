@@ -167,7 +167,7 @@ def rgb_to_256(rgb):
 
 
 # --- data source (background thread) ----------------------------------------
-HZ = 50                    # usual frame rate here; --hz and --sps override (see read.py)
+HZ = 50                    # usual frame rate here; profile or --hz / --sps override (see read.py)
 
 
 def reader_thread(q, bus_no, addr, hz, sps, params):
@@ -377,11 +377,11 @@ def main():
                     help="max character rows above/below center (default: fill height)")
     add_profile_args(ap)
     args = ap.parse_args()
-    read.resolve_hz(args)
     try:
         params = params_from_args(args)                # defaults < profile TOML < --set
     except (ValueError, FileNotFoundError) as e:
         ap.error(str(e))
+    read.resolve_rates(args, params)
 
     locale.setlocale(locale.LC_ALL, "")               # needed for block characters
     q = queue.Queue()

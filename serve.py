@@ -96,11 +96,11 @@ ap.add_argument("--compress", choices=("none", "gz", "xz"), default="none",
                      "slower, still trivial for a session); default none = plain, readable .srt")
 add_profile_args(ap)
 args = ap.parse_args()
-read.resolve_hz(args)
 try:
     params = params_from_args(args)                    # defaults < profile TOML < --set
 except (ValueError, FileNotFoundError) as e:
     ap.error(str(e))
+read.resolve_rates(args, params)                     # flags beat the profile
 PROFILE = profile_label(args.profile)
 ACTIVE_PROFILE = profile_name(args.profile)            # short name if it lives in profiles/, else None
 

@@ -21,12 +21,12 @@ Skin resistance was discovered by several physicians independently, starting in 
 
 ### Sample rates
 
-`serve.py` and the curses tools in `cli/` take two flags:
+Set `sps` and `hz` in a profile (`profiles/*.elron1115.toml`), or use the flags of the same name with `serve.py` and the curses tools in `cli/`. A flag overrides every profile, including ones picked in the GUI.
 
 - `--sps` sets how fast the ADS1115 converts: 8, 16, 32, 64, 128 (default), 250, 475 or 860. Lower is quieter, but can look more stair-stepped. Higher is noisier and follows fast changes more closely.
-- `--hz` sets how many frames a second are read, streamed and recorded. It defaults to 20 in `serve.py` and 50 in the curses tools, lowered to 90% of `--sps` when the ADC is slower than that. Going above 90% of `--sps` repeats readings.
+- `--hz` sets how many frames a second are read, streamed and recorded. `hz = 0.0` or no setting means automatic: 20 in `serve.py` and 50 in the curses tools, lowered to 90% of `--sps` when the ADC is slower than that. Going above 90% of `--sps` repeats readings.
 
-For example, `python3 serve.py --sps 16` runs a quiet ADC at 14.4 frames a second. To change the boot service, add the flags to the `serve.py` line in `elron1115.service.example` and run `install.sh` again.
+For example, `python3 serve.py --sps 16` runs a quiet ADC at 14.4 frames a second. The boot service picks up the default profile, so restarting it is enough after an edit.
 
 The detector's time settings are in seconds and need no changes. If you change `--sps` a lot, check the noise-sensitive ones: `flat_pct`, `tonic_swing_pct` and `tonic_turns`.
 

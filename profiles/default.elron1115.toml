@@ -6,6 +6,10 @@
 r_ref_ohm       = 100_000.0     # hardware: reference resistor of the divider, ohms
 vcc_v           = 3.3           # hardware: supply across the divider, volts
 
+# --- sample rates (read.py): a --sps or --hz flag overrides these ------------
+sps             = 128.0         # ADC conversions a second: 8 16 32 64 128 250 475 860; lower is quieter
+hz              = 0.0           # frames a second; 0.0 = automatic (20 in serve.py, less if sps is slow)
+
 # --- setup-dependent: sample rate, noise floor, electrode contact ------------
 smooth_tau_s    = 0.33          # tiny input filter
 flat_pct        = 2.0           # "flat" = within this many % over settle_s
