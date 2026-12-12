@@ -63,5 +63,11 @@
   "label.dark": "dunkel",
   "label.profile": "Profil",
   "label.left": "links",
-  "title.left": "Linkshänder-Meter: Bedienelemente rechts"
+  "title.left": "Linkshänder-Meter: Bedienelemente rechts",
+  "label.power": "Strom",
+  "button.shutdown": "Pi herunterfahren",
+  "confirm.shutdown": "Raspberry Pi herunterfahren? Eine laufende Aufnahme wird zuerst gespeichert. Zum Weiterverwenden aus- und wieder einstecken.",
+  "status.shutdown": "fährt herunter: ausstecken, sobald die grüne LED nicht mehr blinkt",
+  "note.saved_before_shutdown": "{name} gespeichert",
+  "note.shutdown_failed": "Herunterfahren fehlgeschlagen: {error}"
 }

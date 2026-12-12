@@ -42,6 +42,8 @@ POST /profile       {"name": "cans"}: check profiles/cans.elron1115.toml loads, 
                     then restart this process (same PID) with --profile cans. The page's stream
                     drops and reconnects by itself. Same-origin only: no CORS headers, a
                     public-name Host or a foreign Origin header is refused.
+POST /shutdown      save any recording, then power the machine off so it can be unplugged.
+                    Needs the sudoers rule install.sh adds. Same-origin only, like /profile.
 
 The .srt matches cli/curses-meter.py's: one cue per sample, text = uS (4 decimals) or OPEN for
 no contact. Cue 0, at a negative timestamp, holds the detector params in effect
@@ -66,6 +68,7 @@ import mimetypes
 import os
 import queue
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -426,7 +429,27 @@ def xz_chunks(f):
         raise lzma.LZMAError("truncated .xz file")
 
 
-restart_lock = threading.Lock()                        # held from the first /profile POST until exec
+restart_lock = threading.Lock()                        # held while restarting or shutting down
+POWEROFF = ["/usr/bin/systemctl", "poweroff"]          # must match the sudoers rule in install.sh
+
+
+def may_power_off():
+    """True if sudo will run POWEROFF without asking for a password (-l only asks, runs nothing)."""
+    try:
+        return subprocess.run(["sudo", "-n", "-l", *POWEROFF], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def power_off():
+    time.sleep(0.4)                                    # let the HTTP reply leave first
+    try:
+        subprocess.run(["sudo", "-n", *POWEROFF], check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:   # still up: carry on recording
+        print(f"shutdown failed: {e}")
+        if not args.no_record and rec.start():
+            announce(rec.state())
+        restart_lock.release()
 
 
 def restart_with(name):
@@ -524,15 +547,44 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host_ok():
             self.reply_json(403, {"error": "refused: unexpected Host header"})
             return
-        self.reply_json(200, {"profiles": list_profiles(), "active": ACTIVE_PROFILE, "label": PROFILE})
+        self.reply_json(200, {"profiles": list_profiles(), "active": ACTIVE_PROFILE, "label": PROFILE,
+                              "shutdown": os.path.exists(POWEROFF[0])})
+
+    def same_origin(self):
+        """For requests that change the machine's state: refuse other sites."""
+        host = self.headers.get("Host") or ""
+        origin = self.headers.get("Origin")
+        return self.host_ok() and (origin is None or urllib.parse.urlsplit(origin).netloc == host)
+
+    def shutdown_post(self):
+        if not self.same_origin():
+            self.reply_json(403, {"error": "refused: not same-origin"})
+            return
+        if not restart_lock.acquire(blocking=False):
+            self.reply_json(409, {"error": "already restarting or shutting down"})
+            return
+        if not may_power_off():
+            restart_lock.release()
+            self.reply_json(500, {"error": "not allowed to power off: run install.sh again"})
+            return
+        try:
+            res = rec.stop()                               # save before anything is torn down
+        except OSError as e:                               # stay up: the raw log is kept
+            restart_lock.release()
+            announce({"on": False, "error": str(e)})
+            self.reply_json(500, {"error": f"could not save recording: {e}"})
+            return
+        saved = os.path.basename(res[0]) if res and res[0] else None
+        if res:
+            announce({"on": False, "saved": saved, "cues": res[1]})
+        threading.Thread(target=power_off).start()         # start first: a lost reply must not cancel it
+        self.reply_json(200, {"saved": saved})
 
     def profile_post(self):
         """POST /profile {"name": ...}: validate, answer, then restart with that profile.
         State-changing, so same-origin only: a foreign Origin is refused (the OPTIONS
         preflight answers every path, so CORS alone would not stop a cross-site page)."""
-        host = self.headers.get("Host") or ""
-        origin = self.headers.get("Origin")
-        if not self.host_ok() or (origin is not None and urllib.parse.urlsplit(origin).netloc != host):
+        if not self.same_origin():
             self.reply_json(403, {"error": "refused: not same-origin"})
             return
         try:
@@ -648,6 +700,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/profile":
             self.profile_post()
+            return
+        if self.path == "/shutdown":
+            self.shutdown_post()
             return
         if self.path == "/record/start":
             if rec.start():

@@ -647,6 +647,11 @@
         <input type="checkbox" id="physics">
       </label>
 
+      <div class="row" id="shutdown-row" hidden>
+        <span class="row-label" data-i18n="label.power">power</span>
+        <button id="shutdown" class="btn" data-i18n="button.shutdown">shut down pi</button>
+      </div>
+
       <!-- github logo link -->
       <a class="repo" href="https://github.com/josh-frank/elron1115" target="_blank" rel="noopener" aria-label="GitHub">
         <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" role="img" width="20" height="20" viewBox="0 0 24 24" fill="#888">
@@ -1651,8 +1656,10 @@
         sel.value = d.active ?? "";
         sel.disabled = false;
         row.hidden = !d.profiles.length;
+        $("shutdown-row").hidden = !d.shutdown;
       } catch (e) {
         row.hidden = true;                              // older server or another origin
+        $("shutdown-row").hidden = true;
       }
     }
     $("profile").onchange = async e => {
@@ -1896,6 +1903,25 @@
       url.searchParams.delete("left");       // else it would win again on reload
       history.replaceState(null, "", url);
       setLeft(e.target.checked);
+    };
+
+    // ── shut down the Pi (only offered when this page came from it) ──
+    $("shutdown").onclick = async () => {
+      if (!confirm(t("confirm.shutdown", "Shut down the Raspberry Pi? Any recording is saved first. To use the meter again, unplug it and plug it back in."))) return;
+      $("shutdown").disabled = true;
+      try {
+        const r = await fetch(base + "/shutdown", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+        es.close();                               // else it retries and reports a lost stream
+        lastRx = 0;                               // and no "no data" warning either
+        setStatus("status.shutdown", "shutting down: unplug when the green light stops blinking", "warn");
+        if (d.saved) showNote(t("note.saved_before_shutdown", "saved {name}", { name: d.saved }));
+        setModal(false);
+      } catch (err) {
+        showNote(t("note.shutdown_failed", "shutdown failed: {error}", { error: err.message }), "bad");
+      }
+      $("shutdown").disabled = false;
     };
 
     // ── menu modal ──

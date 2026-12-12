@@ -33,6 +33,11 @@ sed -e "s|^User=.*|User=$RUN_USER|" -e "s|/home/pi/elron1115|$DIR|g" "$SRC" > "$
 if systemctl is-active --quiet elron1115; then sudo systemctl stop elron1115; fi
 
 sudo install -m 644 "$TMP" "$DEST"
+
+# let the menu's "shut down pi" button power off without a password: that one command only
+echo "$RUN_USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" > "$TMP"
+sudo visudo -cf "$TMP"                      # a broken sudoers file can lock you out of sudo
+sudo install -m 440 -o root -g root "$TMP" /etc/sudoers.d/elron1115
 sudo systemctl daemon-reload
 sudo systemctl enable elron1115
 sudo systemctl restart elron1115

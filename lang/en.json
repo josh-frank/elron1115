@@ -63,5 +63,11 @@
   "label.dark": "dark",
   "label.profile": "profile",
   "label.left": "left",
-  "title.left": "left-handed meter: controls on the right"
+  "title.left": "left-handed meter: controls on the right",
+  "label.power": "power",
+  "button.shutdown": "shut down pi",
+  "confirm.shutdown": "Shut down the Raspberry Pi? Any recording is saved first. To use the meter again, unplug it and plug it back in.",
+  "status.shutdown": "shutting down: unplug when the green light stops blinking",
+  "note.saved_before_shutdown": "saved {name}",
+  "note.shutdown_failed": "shutdown failed: {error}"
 }

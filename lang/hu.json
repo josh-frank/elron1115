@@ -63,5 +63,11 @@
   "label.dark": "sötét",
   "label.profile": "profil",
   "label.left": "balkezes",
-  "title.left": "balkezes mérő: a kezelőszervek jobbra kerülnek"
+  "title.left": "balkezes mérő: a kezelőszervek jobbra kerülnek",
+  "label.power": "áramellátás",
+  "button.shutdown": "Pi leállítása",
+  "confirm.shutdown": "Leállítja a Raspberry Pit? A felvétel előbb mentésre kerül. Az újbóli használathoz húzza ki, majd dugja vissza.",
+  "status.shutdown": "leállítás folyamatban: akkor húzza ki, ha a zöld LED már nem villog",
+  "note.saved_before_shutdown": "{name} mentve",
+  "note.shutdown_failed": "a leállítás sikertelen: {error}"
 }
