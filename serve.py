@@ -2,6 +2,8 @@
 """serve.py: cli/curses-meter.py, but it /streams instead of drawing. Data + recording; the UI is index.html.
 
     python3 serve.py                   # serves on :8008, sessions go to sessions/ next to serve.py
+    python3 serve.py --sps 16          # quieter ADC; frame rate drops to 14.4 to match
+    python3 serve.py --hz 10           # fewer frames a second (notes on both flags: read.py)
                                        # (the ADS1115 / I2C side lives in read.py)
     curl -N http://raspberrypi.local:8008/stream
 
@@ -81,8 +83,7 @@ from elron1115 import (PROFILE_NAME_RE, Detector, Params, add_profile_args, list
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="0.0.0.0", help="bind address (default all interfaces)")
 ap.add_argument("--port", type=int, default=8008)
-ap.add_argument("--hz", type=float, default=20.0, help="samples per second (default 20)")
-read.add_args(ap)                                      # --bus, --addr
+read.add_args(ap)                                      # --bus, --addr, --sps, --hz (see read.py)
 ap.add_argument("--outdir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessions"),
                 help="where recorded .srt sessions go (default: sessions/ next to serve.py)")
 ap.add_argument("--origin", default="*",
@@ -99,6 +100,7 @@ try:
     params = params_from_args(args)                    # defaults < profile TOML < --set
 except (ValueError, FileNotFoundError) as e:
     ap.error(str(e))
+read.resolve_rates(args, params)                     # flags beat the profile
 PROFILE = profile_label(args.profile)
 ACTIVE_PROFILE = profile_name(args.profile)            # short name if it lives in profiles/, else None
 
@@ -716,7 +718,8 @@ class Handler(BaseHTTPRequestHandler):
 for p in rec.recover():
     print(f"recovered unfinished session -> {p}")
 threading.Thread(target=read.run, args=(publish, now, args.bus, args.addr, args.hz),
-                 kwargs=dict(r_ref=params.r_ref_ohm, vcc=params.vcc_v), daemon=True).start()
+                 kwargs=dict(r_ref=params.r_ref_ohm, vcc=params.vcc_v, sps=args.sps),
+                 daemon=True).start()
 if not args.no_record:
     rec.start()                                        # record from launch; stop it from the GUI
     print("recording started automatically (--no-record to disable)")
@@ -726,6 +729,7 @@ print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
 print(f"gui        -> http://{args.host}:{args.port}/")
 print(f"editor     -> http://{args.host}:{args.port}/editor")
 print(f"vintage    -> http://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
+print(f"rates: ADC {args.sps} SPS, {args.hz:g} frames/s")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
 print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
 try:

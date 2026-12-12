@@ -118,9 +118,14 @@ class Params:
     tonic_hold_s: float = 2.0       # ...which ends after this long without another
     r_ref_ohm: float = 100_000.0    # hardware (read.py, not the detector): the reference resistor, ohms
     vcc_v: float = 3.3              # hardware (read.py, not the detector): the supply across it, volts
+    sps: float = 128.0              # hardware (read.py, not the detector): ADS1115 conversions a second
+    hz: float = 0.0                 # hardware (read.py, not the detector): frames a second, 0 = automatic
 
 
 HIST_S = 60.0
+
+SPS_CHOICES = (8, 16, 32, 64, 128, 250, 475, 860)   # the ADS1115's data rates, in config-code order
+MIN_HZ = 2.0               # much slower and the detector sees every frame as a gap (Params.gap_s)
 
 
 # --- the detector (pure logic: no curses, no I/O) -----------------------------
@@ -521,6 +526,10 @@ def load_params(profile=None, sets=None):
     p = params_from_sets(sets, base)
     if not (p.r_ref_ohm > 0 and p.vcc_v > 0):
         raise ValueError(f"r_ref_ohm and vcc_v must be positive (got {p.r_ref_ohm}, {p.vcc_v})")
+    if p.sps not in SPS_CHOICES:
+        raise ValueError(f"sps must be one of {', '.join(map(str, SPS_CHOICES))} (got {p.sps:g})")
+    if not (p.hz == 0 or MIN_HZ <= p.hz <= SPS_CHOICES[-1]):
+        raise ValueError(f"hz must be 0 (automatic) or {MIN_HZ:g} to {SPS_CHOICES[-1]} (got {p.hz:g})")
     return p
 
 
