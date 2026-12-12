@@ -161,10 +161,10 @@ def seg_levels(needle, segs, mode):
 
 
 # --- data source (background thread) ----------------------------------------
-HZ = 50                    # samples per second asked of the ADS1115 reader
+HZ = 50                    # usual frame rate here; --hz and --sps override (see read.py)
 
 
-def reader_thread(q, bus_no, addr, params):
+def reader_thread(q, bus_no, addr, hz, sps, params):
     """read.run, with its µS frames turned into the queue items the UI expects:
     a number in our unit, None for out of range, or an error string."""
     def emit(frame):
@@ -174,8 +174,8 @@ def reader_thread(q, bus_no, addr, params):
     def on_error(e):
         q.put(f"{type(e).__name__}: {e}")
 
-    read.run(emit, time.monotonic, bus_no, addr, HZ, on_error,
-             r_ref=params.r_ref_ohm, vcc=params.vcc_v)
+    read.run(emit, time.monotonic, bus_no, addr, hz, on_error,
+             r_ref=params.r_ref_ohm, vcc=params.vcc_v, sps=sps)
 
 
 # --- session recording -------------------------------------------------------
@@ -559,9 +559,10 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--outdir", default="sessions",
                     help="where recorded .srt sessions go (default ./sessions)")
-    read.add_args(ap)
+    read.add_args(ap, hz=HZ)
     add_profile_args(ap)
     args = ap.parse_args()
+    read.resolve_hz(args)
     try:
         params = params_from_args(args)                # defaults < profile TOML < --set
     except (ValueError, FileNotFoundError) as e:
@@ -570,7 +571,7 @@ def main():
     locale.setlocale(locale.LC_ALL, "")               # needed for block characters
     q = queue.Queue()
     threading.Thread(target=reader_thread, daemon=True,
-                     args=(q, args.bus, args.addr, params)).start()
+                     args=(q, args.bus, args.addr, args.hz, args.sps, params)).start()
     try:
         curses.wrapper(ui, args, q)
     except KeyboardInterrupt:
