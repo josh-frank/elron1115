@@ -585,6 +585,7 @@
             <option value="off" data-i18n="option.off">off</option>
             <option value="abs">S/Ω</option>
             <option value="pct">% Δ</option>
+            <option value="rsf">r/s/f</option>
           </select>
         </label>
 
@@ -743,7 +744,7 @@
 
     let units = load("units", "u", ["u", "n", "r", "h"]);     // µS | nS | resistance | hub
     let disp = load("disp", "needle", ["needle", "needle-glow", "needle-fill", "needle-shadow", "glow", "fill", "drums"]);
-    let scale = load("scale", "off", ["off", "abs", "pct"]);  // tick labels: none | absolute | % from center
+    let scale = load("scale", "off", ["off", "abs", "pct", "rsf"]);  // dial: no labels | absolute | % from center | rise/set/fall zones
     $("scale").value = scale;
     $("units").value = units;
     $("disp").value = disp;
@@ -796,6 +797,12 @@
     const AUTO_SQUEEZE_SWEEP = 0.333333333;
     const AUTO_SQUEEZE_WINDOW_S = 6;      // how long Auto-Squeeze listens for your squeeze
     const AUTO_SQUEEZE_MIN_PCT = 5;       // a rise smaller than this isn't a squeeze
+
+    // ── rise / set / fall zones (scale: r/s/f) ──
+    // Three even zones, so SET is centered like the tone arm and every other scale.
+    // Zone edges are fractions of the dial, 0 = left end, 1 = right end.
+    const SET_LO = 1 / 3, SET_HI = 2 / 3;
+    const ZONES = [["RISE", 0, SET_LO], ["SET", SET_LO, SET_HI], ["FALL", SET_HI, 1]];
 
     // ── grid snapping ──
     // With "snap" on, the tone arm and the uS per dial tick are both whole multiples of
@@ -1176,7 +1183,7 @@
     // change from the tone arm. In the Ω view both are in resistance, so those numbers
     // aren't evenly spaced.
     function tickText(v, step) {             // v: uS; step: uS between numbered ticks
-      if (scale === "off") return "";
+      if (scale === "off" || scale === "rsf") return "";
       if (scale === "pct") {
         if (ref === null || (resLike() && v <= 0)) return "";
         const p = (resLike() ? ref / v - 1 : v / ref - 1) * 100;
@@ -1222,6 +1229,19 @@
       }
     }
 
+    // r/s/f on the drums: the zones ride the coarse drum between the two pegs, so the index
+    // is over SET exactly when a needle would be in it.
+    function drumZones(ppu, v, lo, hi) {
+      const x = f => DW / 2 + (lo + f * (hi - lo) - v) * ppu;
+      drumCtx.fillStyle = pal.tickTall;
+      drumCtx.fillRect(x(0), 4, x(1) - x(0), 1);
+      drumCtx.fillRect(x(0), 9, x(1) - x(0), 1);
+      drumCtx.fillRect(x(SET_LO), 4, x(SET_HI) - x(SET_LO), 6);
+      for (const f of [0, SET_LO, SET_HI, 1]) drumCtx.fillRect(x(f) - 0.5, 1, 1, 12);
+      drumCtx.fillStyle = pal.text;
+      for (const [word, a, b] of ZONES) drumCtx.fillText(word, x((a + b) / 2), 20);
+    }
+
     function paintDrums() {
       if (disp !== "drums") return;
       drumCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1233,6 +1253,7 @@
         const v = physOn && drum.pos !== null ? drum.pos : smooth;
         drumLane(0, true, ppu, v, lo, hi);
         drumLane(DRUM_LANE_H, false, ppu * DRUM_FINE, v, lo, hi);
+        if (scale === "rsf") drumZones(ppu, v, lo, hi);
       }
       drumCtx.fillStyle = drumShade();
       drumCtx.fillRect(0, 0, DW, DH);
@@ -1347,6 +1368,11 @@
     function renderScales() {
       const off = scale === "off";                            // needle keeps its ticks, unlabeled
       $("led-scale").style.display = off ? "none" : "";
+      if (scale === "rsf") {                                  // fixed zones instead of ticks
+        if (scaleKey !== "rsf") renderZones();
+        scaleKey = "rsf";
+        return;
+      }
       const { text, caption } = off ? { text: Array(TICKS + 1).fill(""), caption: "" } : scaleLabels();
       const key = scale + "|" + text.join("|") + caption;
       if (key === scaleKey) return;
@@ -1368,6 +1394,33 @@
       });
       $("needle-scale").innerHTML = n + label(161, 177, caption);
       $("led-scale").innerHTML = l + label(160, 152, caption);
+    }
+
+    // Mathison-style face: a double line for RISE and FALL, a solid band for SET.
+    function renderZones() {
+      const deg = f => (2 * f - 1) * NEEDLE_HALF_DEG;
+      const at = (r, f) => {                                   // around the needle's pivot
+        const rad = deg(f) * Math.PI / 180;
+        return `${(161 + r * Math.sin(rad)).toFixed(2)} ${(160 - r * Math.cos(rad)).toFixed(2)}`;
+      };
+      const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 0 1 ${at(r, b)}`;
+      const stroke = d => `<path d="${d}" fill="none" stroke="var(--c888)"/>`;
+      const lx = f => 2.93 + f * 314.14;                       // same span as the LED segment centers
+      let n = stroke(arc(128, 0, 1)) + stroke(arc(136, 0, 1)) +
+        `<path d="${arc(136, SET_LO, SET_HI)}L${at(128, SET_HI)}A128 128 0 0 0 ${at(128, SET_LO)}Z"/>`;
+      let l = `<line x1="${lx(0)}" y1="114" x2="${lx(1)}" y2="114"/><line x1="${lx(0)}" y1="120" x2="${lx(1)}" y2="120"/>` +
+        `<rect x="${lx(SET_LO)}" y="114" width="${lx(SET_HI) - lx(SET_LO)}" height="6"/>`;
+      for (const f of [0, SET_LO, SET_HI, 1]) {
+        n += `<path d="M${at(124, f)}L${at(140, f)}" stroke="var(--cbbb)"/>`;
+        l += `<line x1="${lx(f)}" y1="111" x2="${lx(f)}" y2="123"/>`;
+      }
+      for (const [word, a, b] of ZONES) {
+        const mid = (a + b) / 2, [x, y] = at(143, mid).split(" ");
+        n += `<text x="${x}" y="${y}" text-anchor="middle" font-weight="bold" letter-spacing="2" transform="rotate(${deg(mid)} ${x} ${y})">${word}</text>`;
+        l += `<text x="${lx(mid)}" y="136" text-anchor="middle" font-weight="bold" letter-spacing="2">${word}</text>`;
+      }
+      $("needle-scale").innerHTML = n;
+      $("led-scale").innerHTML = l;
     }
 
     function render() {
