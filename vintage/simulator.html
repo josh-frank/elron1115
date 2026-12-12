@@ -746,7 +746,8 @@
     // home: the baseline TA ▲/▼ set (RESTART comes back here); ta: the baseline now (a "stay" read moves it)
     // play: { id, t0 } while a read is going; pos: where it has the needle, { dial, ta } from the baseline
     // drift: { dial, ta, t0 } – a "return" read that ended or was cut off, easing back to the baseline
-    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, shown: null, play: null, pos: { dial: 0, ta: 0 }, drift: null };
+    // last: the read key pressed most recently; repeat: SET/REPEAT is on, so a read that ends starts again until CLEAR
+    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, shown: null, play: null, pos: { dial: 0, ta: 0 }, drift: null, last: null, repeat: false };
     const T0 = performance.now();                                    // t counts from page load, like serve.py's now()
     const now = () => (performance.now() - T0) / 1000;
     const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
@@ -788,7 +789,10 @@
         const read = READS[sim.play.id], u = t - sim.play.t0, k = read.keys;
         const x = at(read, u) * (read.fixed ? 1 : sim.size / SIZE_START);
         sim.pos = read.unit === "ta" ? { dial: 0, ta: x } : { dial: x, ta: 0 };
-        if (read.loop == null && u >= k[k.length - 1][0]) finish(t);
+        if (read.loop == null && u >= k[k.length - 1][0]) {
+          finish(t);
+          if (sim.repeat && READS[sim.last]) begin(sim.last, t);   // SET/REPEAT: go again
+        }
       }
       const d = drifting(t);
       sim.frame = { t: +t.toFixed(3), g: +gOf(sim.ta + sim.pos.ta + d.ta, sim.pos.dial + d.dial).toFixed(4) };
@@ -796,14 +800,15 @@
       const shown = taOfG(sim.frame.g).toFixed(2);
       if (shown !== sim.shown) { sim.shown = shown; lcd("lcd-read", shown); }
     }
+    function begin(id, t) { sim.play = { id, t0: t }; lit(id); }
     function play(id) {
       const read = READS[id];
       if (!read) return;                                             // not written yet
+      sim.last = id;
       const t = now(), again = sim.play && sim.play.id === id;
       if (sim.play) finish(t);
       if (again && read.loop != null) { tick(); return; }
-      sim.play = { id, t0: t };
-      lit(id);
+      begin(id, t);
       tick();
     }
     readKeys.forEach(k => {
@@ -856,10 +861,26 @@
       key.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } });
     }
 
+    // SET/REPEAT repeats the last read key pressed: it stays on (lit) and each time that read ends it starts again.
+    // CLEAR turns it off and stops any read in progress (a stopped read drifts home like any other).
+    const repeatKey = document.querySelector('[data-ctl="set-repeat"]');
+    const setRepeat = on => { sim.repeat = on; repeatKey.setAttribute("aria-pressed", String(on)); };
+    repeatKey.setAttribute("aria-pressed", "false");
+    repeatKey.addEventListener("click", () => {
+      if (!READS[sim.last]) return;                                  // nothing pressed yet, nothing to repeat
+      setRepeat(true);
+      if (!sim.play) { play(sim.last); }                             // the read has run its course: go again now
+    });
+    document.querySelector('[data-ctl="clear"]').addEventListener("click", () => {
+      setRepeat(false);
+      if (sim.play) finish(now());
+      tick();
+    });
+
     // RESTART snaps straight back to the saved baseline, mid-read, mid-drift or after a blowdown
     document.querySelector('[data-ctl="restart"]').addEventListener("click", () => {
       sim.play = null; sim.drift = null; sim.pos = { dial: 0, ta: 0 };
-      sim.ta = sim.home;
+      sim.ta = sim.home; sim.repeat = false;
       document.querySelectorAll("[aria-pressed]").forEach(k => k.setAttribute("aria-pressed", "false"));
       tick();
     });
