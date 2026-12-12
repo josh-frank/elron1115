@@ -548,8 +548,9 @@
   <script>
     // elron1115 drills simulator. Working so far: TA ▲/▼, the SIZE bar, and the read player, which turns a read key into a
     // stream of {t, g} frames (the same shape read.py emits). Written reads: CAL CHECK, the floating needles (F/N), the
-    // rock slams (R/S), THETA BOP, the dirty needles (DN), every FALL / LF key, and the LFBD blowdowns. The other reads and the needle patterns
-    // only light their LEDs for now (their keys are tooltipped "not written yet").
+    // rock slams (R/S), THETA BOP, the dirty needles (DN), every FALL / LF key, the LFBD blowdowns, and (guessed from descriptions,
+    // no video) TICK, DOUBLE TICK, FLEETING F/N, STILL, RISE, SPEEDED RISE, TA BLOW-UP and SOARING TA. The other reads and the
+    // needle patterns do nothing yet (their keys are tooltipped "not written yet").
 
     // ── segment LCDs (same helper as mkvii.html) ──
     // data-cells = how many digit cells; data-dp = which cells have a decimal point ("all", or e.g. "0,2").
@@ -693,6 +694,27 @@
       "lfbd-1-4": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.25]] },
       "lfbd-1-2": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.5]] },
       "lfbd-1": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -1]] },
+
+      // ── Written from descriptions only (no video): every number below is a guess to be fitted later ──
+      // Tick: one small, quick flick toward FALL and straight back, like a clock tick. ~0.03 dial (a bit over 1/8"), 0.25 s.
+      // SIZE scales it. Plays once.
+      "tick": { keys: [[0, 0], [0.1, 0.03], [0.25, 0]] },
+      // Double tick: two ticks close together, 0.26 s apart, with a beat of stillness before it ends.
+      "double-tick": { keys: [[0, 0], [0.1, 0.03], [0.22, 0], [0.36, 0.03], [0.48, 0], [0.6, 0]] },
+      // Fleeting F/N: an F/N that doesn't last. The first swings are the MEDIUM F/N's (2 s out, then the 3 s legs), but
+      // the third is already smaller and the needle settles home after ~9 s instead of looping.
+      "fleeting-fn": { keys: [[0, 0], [2, 0.215], [5, -0.11], [7.5, 0.09], [9, 0]] },
+      // Still: the needle doesn't move at all. 4 s of nothing (a null read, handy for testing a detector).
+      "still": { keys: [[0, 0], [4, 0]] },
+      // Rise: the needle drifts steadily toward RISE (left) as the resistance really goes up, and stays there: the new
+      // baseline (the TA window follows it). 0.22 of the dial (a bit over an inch) in 7 s.
+      "rise": { after: "stay", keys: [[0, 0], [7, -0.22]] },
+      // Speeded rise: the same rise, but quick: 0.3 of the dial in 2.5 s. Also stays.
+      "speeded-rise": { after: "stay", keys: [[0, 0], [2.5, -0.3]] },
+      // TA blow-up: the TA shoots up fast and stays: +0.5 TA in 1.2 s (the mirror of an LFBD, which brings it down).
+      "ta-blow-up": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [1.2, 0.5]] },
+      // Soaring TA: the TA climbs and keeps climbing: +1 TA over 8 s, and stays. Press it twice and it soars again.
+      "soaring-ta": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [8, 1]] },
     };
     for (const [id, inches] of Object.entries(FALLS)) READS[id] = fall(inches);
 
