@@ -161,6 +161,25 @@
       width: min(100%, 170px);
     }
 
+    /* the front row: boost | badge | trim, all on one line (the lefty rules below swap the ends) */
+    .front>* {
+      grid-row: 1;
+    }
+
+    .boostbox {
+      grid-column: 1;
+    }
+
+    .badge {
+      grid-column: 2;
+    }
+
+    .trimbox {
+      grid-column: 3;
+      justify-self: end;
+      width: min(100%, 170px);
+    }
+
     .badge {
       justify-self: center;
       text-align: center;
@@ -478,9 +497,9 @@
       }
 
       .boostbox {
-        grid-column: 1 / -1;
+        grid-column: 1;
         justify-self: center;
-        /* alone in the row on a phone: centre it */
+        /* boost and trim share the row on a phone: centre each in its half */
         width: min(100%, 170px);
         /* ...and no wider than the knob, or the knob sits at its left edge */
       }
@@ -497,9 +516,13 @@
       .lefty .badge { grid-column: 2; }
       .lefty .boostbox { grid-column: 3; }
       .lefty .boostbox .knob { margin-left: auto; }
+      .lefty .trimbox { grid-column: 1; justify-self: start; }
     }
     @media (max-width: 699px) {
       .lefty .dials { flex-direction: row-reverse; }
+      .trimbox { grid-column: 2; justify-self: center; }
+      .lefty .boostbox { grid-column: 2; }
+      .lefty .trimbox { grid-column: 1; }
     }
   </style>
 </head>
@@ -507,7 +530,7 @@
 <body>
   <div class="shell">
     <main class="case">
-      <svg class="trim" id="trim" aria-hidden="true"></svg>
+      <svg class="trim" id="edgetrim" aria-hidden="true"></svg>
       <div class="face">
         <div class="dials">
           <svg class="knob" id="tone" viewBox="-82 -82 164 164" tabindex="0" role="slider" aria-label="tone arm"
@@ -546,6 +569,7 @@
         <div class="boostbox"><svg class="knob" id="boost" viewBox="-82 -82 164 164" tabindex="0" role="slider"
             aria-label="sensitivity boost" aria-valuemin="32" aria-valuemax="128" aria-valuenow="64"></svg></div>
         <div class="badge">ELECTROPSYCHOMETER<small>QUANTUM MARK 7V</small></div>
+        <div class="trimbox"><svg class="knob" id="trim" viewBox="-82 -82 164 164" tabindex="0" role="spinbutton" aria-label="trim"></svg></div>
       </div>
     </main>
   </div>
@@ -630,6 +654,10 @@
     const SWEEP = 270;                                           // degrees of knob travel, both dials
     let ref = parseFloat(store("ref")) > 0 ? parseFloat(store("ref")) : null;   // shared with index.html
     let sens = clamp(parseFloat(store("mkSens")) || 2, SENS_MIN, SENS_MAX);
+    // TRIM: a plain knob for nudging the needle. It turns forever (no stops, no detents) and is not a setting: turning it
+    // just moves the tone arm a hair, TRIM_TURN per full turn (0.0001 = 3.6 degrees). trimDeg is only the drawn knob angle.
+    const TRIM_TURN = 0.01;
+    let trimDeg = 0;
     // Sensitivity boost: a three-position coarse gain switch. 32 / 64 / 128 are just instrument settings:
     // gain is relative to the middle position, so 32 is half as sensitive, 128 twice. Like the real one,
     // higher = MORE sensitive; for a needle that is pegging, turn it DOWN.
@@ -662,7 +690,7 @@
     // Numerals and ticks are the same size on every dial: F screen pixels, however big the dial is drawn.
     // So the printed scale is built in pixels (k = viewBox units per pixel) and rebuilt when the layout resizes.
     function buildKnob(svg, kind, F) {
-      const id = svg.id, tone = kind === "tone", boost = kind === "boost";
+      const id = svg.id, tone = kind === "tone", boost = kind === "boost", trim = kind === "trim";
       const k = 164 / (svg.getBoundingClientRect().width || 164), u = v => +(v * k).toFixed(3), R = 58;
       const len = { major: .62 * F, mid: .44 * F, minor: .31 * F, micro: .19 * F };
       const wid = { major: Math.max(1.7, .115 * F), mid: Math.max(1.25, .08 * F), minor: 1, micro: .7 };
@@ -691,8 +719,8 @@
         <radialGradient id="bk-${id}" cx="38%" cy="28%" r="90%"><stop offset="0" stop-color="#47433c"/><stop offset=".45" stop-color="#1c1b19"/><stop offset="1" stop-color="#060606"/></radialGradient>
         <radialGradient id="gl-${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
         <filter id="bl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
-        ${boost ? "" : `<clipPath id="cp-${id}"><path d="${P}"/></clipPath>`}</defs>`;
-      if (!boost) s += `<circle r="80" fill="#0b0b0c" stroke="${INK}" stroke-opacity=".6" stroke-width="1.2"/><circle r="77.5" fill="none" stroke="#000" stroke-width="1"/>`;
+        ${boost || trim ? "" : `<clipPath id="cp-${id}"><path d="${P}"/></clipPath>`}</defs>`;
+      if (!boost && !trim) s += `<circle r="80" fill="#0b0b0c" stroke="${INK}" stroke-opacity=".6" stroke-width="1.2"/><circle r="77.5" fill="none" stroke="#000" stroke-width="1"/>`;
       // printed scale on the panel
       if (tone) {                                                // 0..7: a tick every 0.05, longer each 0.1, 0.5 and whole unit
         s += arc(0, 0, RK, -SWEEP / 2, SWEEP / 2, u(1.4), INK);
@@ -701,6 +729,8 @@
           s += tickIn(deg, t);
           if (t === "major" && i >= 20 && i <= 120) s += numIn(deg, i / 20);   // the original numbers 1-6 only
         }
+      } else if (trim) {                                         // no scale on a trim knob, just its name above it
+        s += `<text y="${-(34 + u(9))}" font-size="${u(8)}"  letter-spacing="${u(2)}" text-anchor="middle" dominant-baseline="central" fill="${INK}">TRIM</text>`;
       } else if (boost) {                                        // three detents: 32  64  128
         s += arc(0, 0, R, BOOST_DEG[0], BOOST_DEG[2], u(1.4), INK);
         BOOST.forEach((b, i) => { s += tickBoost(BOOST_DEG[i]) + numBoost(BOOST_DEG[i], b); });
@@ -713,7 +743,7 @@
         }
       }
       // shadow, thrown down and to the right
-      s += `<g class="turn" data-off="3 5" filter="url(#bl-${id})" opacity=".55"><circle r="${tone ? 27 : 34}"/>${boost ? "" : `<path d="${P}"/>`}</g>`;
+      s += `<g class="turn" data-off="3 5" filter="url(#bl-${id})" opacity=".55"><circle r="${tone ? 27 : 34}"/>${boost || trim ? "" : `<path d="${P}"/>`}</g>`;
       if (tone) {
         s += `<circle r="27" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".65" stroke-width="1.1"/><circle r="22" fill="none" stroke="#8b857a" stroke-opacity=".25"/>
           <g class="turn"><path d="${P}" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/>
@@ -724,6 +754,8 @@
           <circle r="25" fill="url(#bk-${id})" stroke="#000" stroke-opacity=".6"/><circle cx="-8" cy="-10" r="12" fill="url(#gl-${id})"/>`;
         s += boost
           ? `<g class="turn"><circle cy="-16" r="6" fill="#d6b25e" stroke="#000" stroke-opacity=".55" stroke-width=".7"/></g>`   // no pointer, just a dot
+          : trim
+          ? ""   // a plain disk: nothing on it
           : `<g class="turn"><path d="${P}" fill="url(#bk-${id})" stroke="#d6b25e" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/>
           <path d="${P}" fill="none" stroke="#9a9488" stroke-opacity=".28" stroke-width="1" transform="translate(0 1) scale(.78)"/>
           <line y1="${-(L - 4.5)}" y2="-26" stroke="#d6b25e" stroke-width="1.5" stroke-linecap="round" opacity=".9"/><g clip-path="url(#cp-${id})"><g class="turn" data-k="-1"><ellipse cx="-3" cy="-28" rx="5" ry="24" fill="url(#gl-${id})"/></g></g></g>`;
@@ -835,7 +867,7 @@
       if (!w || !h) return;
       const R = clamp(w * .2, 60, 200), t = .065 * w, r = clamp(w * .03, 12, 28), i = w < 700 ? 8 : 11;
       caseEl.style.clipPath = `path("${outline(w, h, R, t, r)}")`;
-      const trim = $("trim");
+      const trim = $("edgetrim");
       trim.setAttribute("viewBox", `0 0 ${w} ${h}`);
       trim.innerHTML = `<defs><linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".2" stop-color="#fff" stop-opacity=".08"/><stop offset=".7" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".85"/></linearGradient></defs>
         <path d="${outline(w, h, R, t, r)}" fill="none" stroke="url(#edge)" stroke-width="4"/>
@@ -847,7 +879,7 @@
       if (!w || Math.abs(w - builtW) < 0.5) return;
       builtW = w;
       const F = clamp(.042 * w, 9, 24);                          // numeral size in px, from the big dial
-      buildKnob($("tone"), "tone", F); buildKnob($("sens"), "sens", F); buildKnob($("boost"), "boost", F);
+      buildKnob($("tone"), "tone", F); buildKnob($("sens"), "sens", F); buildKnob($("boost"), "boost", F); buildKnob($("trim"), "trim", F);
       showControls();
     }
 
@@ -856,7 +888,7 @@
       const tone = ref === null ? null : ta, n = sens * SENS_K;
       const turn = (id, deg) => $(id).querySelectorAll(".turn").forEach(g =>
         g.setAttribute("transform", `${g.dataset.off ? `translate(${g.dataset.off}) ` : ""}rotate(${deg * (g.dataset.k || 1)})`));
-      turn("tone", toneToDeg(tone === null ? 0 : tone)); turn("sens", sensToDeg(sens)); turn("boost", boostDeg);
+      turn("tone", toneToDeg(tone === null ? 0 : tone)); turn("sens", sensToDeg(sens)); turn("boost", boostDeg); turn("trim", trimDeg);
       const R = tone === null ? "" : tone >= TA_OPEN ? "open" : tone <= TA_0 ? "short" : fmtR(1e6 / ref);
       $("tone").setAttribute("aria-valuetext", tone === null ? "—" : `${tone.toFixed(2)}, ${R}, ${fmtG(ref)}`);
       $("sens").setAttribute("aria-valuetext", `${n.toPrecision(3)}, boost ${BOOST[bi]}`);
@@ -869,13 +901,14 @@
     // d = degrees of knob rotation, clockwise positive; gain < 1 is for the fine controls (wheel, keys)
     function twist(id, d, gain = 1) {
       if (id === "tone") { if (ref === null) return; showControls(); ta = clamp(ta + d * gain / SWEEP * TONE_MAX, 0, TONE_MAX); setRef(refOf(ta)); }
+      else if (id === "trim") { if (ref === null) return; trimDeg += d * gain; ta = clamp(ta + d * gain / 360 * TRIM_TURN, 0, TONE_MAX); if (taPrev !== null) taPrev = ta; setRef(refOf(ta)); }
       else { sens = clamp(sens * Math.exp(d * gain / SWEEP * Math.log(SENS_MAX / SENS_MIN)), SENS_MIN, SENS_MAX); store("mkSens", sens); retarget(); showControls(); }
     }
     function jump(id, f) {                                       // f = 0 (counter-clockwise stop) .. 1 (clockwise stop)
       if (id === "tone") { if (ref === null) return; ta = f * TONE_MAX; setRef(refOf(ta)); }
       else { sens = SENS_MIN * Math.pow(SENS_MAX / SENS_MIN, f); store("mkSens", sens); retarget(); showControls(); }
     }
-    for (const id of ["tone", "sens"]) {
+    for (const id of ["tone", "sens", "trim"]) {
       const el = $(id), fine = id === "tone" ? 0.25 : 1;           // a tone unit is a whole decade, so wheel/keys take small steps
       let last = null;
       const angle = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
@@ -889,9 +922,9 @@
       for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(n, () => { last = null; });
       el.addEventListener("wheel", e => { e.preventDefault(); const dy = e.deltaY || e.deltaX; twist(id, -clamp(dy * (e.deltaMode === 1 ? 33 : 1) / 25, -4, 4), fine); }, { passive: false });
       el.addEventListener("keydown", e => {
-        if (e.key === "Home" || e.key === "End") { e.preventDefault(); jump(id, e.key === "End" ? 1 : 0); return; }
+        if (id !== "trim" && (e.key === "Home" || e.key === "End")) { e.preventDefault(); jump(id, e.key === "End" ? 1 : 0); return; }
         const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-        if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2), fine); }
+        if (k) { e.preventDefault(); twist(id, k * (e.shiftKey ? 10 : 2) * (id === "trim" ? 1.8 : 1), fine); }
       });
     }
 
