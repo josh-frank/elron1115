@@ -313,11 +313,14 @@
     const RO = 332, RI = 296, END_EXT = 14;                      // box band outer / inner radius, end-divider overshoot
     const RT_OUT = 278, RT_IN = 264;                             // fine tick scale
     const PY = 18 + RO + END_EXT;                                // pivot sits below the frame; the needle exits the bottom edge
-    const GAP = 9, BOXES = 6;                                    // half-width of the SET gap (deg), boxes per side
+    const GAP = 9, BOXES = 6;                                    // half-width of the SET gap (deg), boxes per side if SET were centred
+    // SET sits left of centre, like the real meter (most reads of interest are falls): SHIFT boxes move from RISE to FALL.
+    const SHIFT = 2, BOX = (HALF - GAP) / BOXES;                 // BOX = width of one box (deg)
+    const SET_DEG = -SHIFT * BOX;                                // where SET is printed, and where the needle rests on it
     (() => {
       const mid = (RO + RI) / 2, W = 1.3;
       const pct = deg => (deg + HALF) / (2 * HALF) * 100;
-      const labels = (fill, extra = "") => [["RISE", -(GAP + HALF) / 2], ["SET", 0], ["FALL", (GAP + HALF) / 2]].map(([word, deg]) =>
+      const labels = (fill, extra = "") => [["RISE", (SET_DEG - GAP - HALF) / 2], ["SET", SET_DEG], ["FALL", (SET_DEG + GAP + HALF) / 2]].map(([word, deg]) =>
         `<text font-size="11" letter-spacing="1.6" fill="${fill}" ${extra} text-anchor="middle"><textPath href="#labelPath" startOffset="${pct(deg)}%">${word}</textPath></text>`).join("");
       let s = `<defs>
     <radialGradient id="face" cx="50%" cy="75%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eeede6"/></radialGradient>
@@ -338,17 +341,17 @@
       // box band, one segment either side of the SET gap; the lettering cuts gaps in these lines
       s += `<g mask="url(#cut)">`;
       for (const side of [-1, 1]) {
-        const a = side * GAP, b = side * HALF;
+        const a = SET_DEG + side * GAP, b = side * HALF, boxes = BOXES + side * SHIFT;
         s += arc(PX, PY, RO, Math.min(a, b), Math.max(a, b), W) + arc(PX, PY, RI, Math.min(a, b), Math.max(a, b), W);
-        for (let j = 0; j <= BOXES; j++) {
-          const deg = side * (GAP + j * (HALF - GAP) / BOXES);
-          const ext = j === BOXES ? END_EXT : j === 3 ? 8 : 0;      // a few dividers poke out past the band
+        for (let j = 0; j <= boxes; j++) {
+          const deg = a + side * j * BOX;
+          const ext = j === boxes ? END_EXT : j === 3 ? 8 : 0;      // a few dividers poke out past the band
           s += line(PX, PY, RI, RO + ext, deg, W);
         }
         // dashes leading in to SET
-        s += arc(PX, PY, mid, Math.min(side * GAP, side * 4.4), Math.max(side * GAP, side * 4.4), W).replace('fill="none"', 'fill="none" stroke-dasharray="5 4"');
+        s += arc(PX, PY, mid, Math.min(a, SET_DEG + side * 4.4), Math.max(a, SET_DEG + side * 4.4), W).replace('fill="none"', 'fill="none" stroke-dasharray="5 4"');
       }
-      s += line(PX, PY, RI - 14, RO + 22, 0, W + .2) + `</g>`;   // the SET line
+      s += line(PX, PY, RI - 14, RO + 22, SET_DEG, W + .2) + `</g>`;   // the SET line
 
       // small lettering on a circular path through the middle of the band
       s += labels("#14171a");
@@ -368,7 +371,7 @@
     // Ralph Hilton's Mark V schematics). TA 0.941 is a dead short and TA 6.5 an open circuit.
     // `ref` stays in µS (it is shared with index.html): ref = 1e6 / R.
     // Sensitivity: a 1..32 dial in octaves (1 2 4 8 16 32); dial number = sens * SENS_K, and the
-    //   needle's full scale, with the tone arm at about 10 µS, is ±1/sens µS: 1 = ±4 µS ... 8 = ±0.5 µS ... 32 = ±0.125 µS.
+    //   needle's half travel, with the tone arm at about 10 µS, is 1/sens µS (less room left of SET, more right): 1 = ±4 µS ... 8 = ±0.5 µS ... 32 = ±0.125 µS.
     //   (Elsewhere on the dial the bridge law in retarget() changes that: ~20× wider at TA 2.)
     const REF_MIN = 1e-3, REF_MAX = 1e4, TONE_MAX = 7;
     const TA_0 = 0.941, TA_SPAN = 5.559, TA_R = 21250, TA_OPEN = TA_0 + TA_SPAN;   // TA_OPEN = 6.5
@@ -568,8 +571,9 @@
     // gain so the dials read as before at a 10 µS setpoint.
     const BRIDGE_R = 21250, bridgeV = g => 1 / (1 + BRIDGE_R * g * 1e-6);                  // g in µS
     const BRIDGE_SLOPE = BRIDGE_R * 1e-6 / Math.pow(1 + BRIDGE_R * 1e-5, 2);               // |dV/dg| at 10 µS
+    const SET_F = (SET_DEG + HALF) / (2 * HALF);                 // SET as a fraction of the needle's travel
     function retarget() {
-      const f = smooth === null || ref === null ? 0 : clamp(((bridgeV(ref) - bridgeV(smooth)) * sens * boostMul() / BRIDGE_SLOPE + 1) / 2, 0, 1);
+      const f = smooth === null || ref === null ? 0 : clamp(SET_F + (bridgeV(ref) - bridgeV(smooth)) * sens * boostMul() / BRIDGE_SLOPE / 2, 0, 1);
       const next = f * SPAN;
       if (next === target) return;
       target = next;
