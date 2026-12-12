@@ -548,7 +548,7 @@
   <script>
     // elron1115 drills simulator. Working so far: TA ▲/▼, the SIZE bar, and the read player, which turns a read key into a
     // stream of {t, g} frames (the same shape read.py emits). Written reads: CAL CHECK, the floating needles (F/N), the
-    // rock slams (R/S), THETA BOP, every FALL / LF key, and the LFBD blowdowns. The other reads and the needle patterns
+    // rock slams (R/S), THETA BOP, the dirty needles (DN), every FALL / LF key, and the LFBD blowdowns. The other reads and the needle patterns
     // only light their LEDs for now (their keys are tooltipped "not written yet").
 
     // ── segment LCDs (same helper as mkvii.html) ──
@@ -634,6 +634,20 @@
       "lf-2": 2, "lf-2-1-4": 2 + 1 / 4, "lf-2-1-2": 2 + 1 / 2, "lf-2-3-4": 2 + 3 / 4, "lf-3": 3,
     };
 
+    // Every SMALL read here is its MEDIUM one at half the size: same timing, half the swing.
+    const scaled = (keys, k) => keys.map(([t, p]) => [t, +(p * k).toFixed(4)]);
+    const MEDIUM_RS = [[0, 0], [0.42, -0.27], [0.88, 0.22], [1.33, -0.17], [2.13, 0.36], [2.46, -0.36], [2.96, 0.4], [3.54, -0.31],
+        [3.92, 0.19], [4.38, -0.21], [5.3, -0.05], [6.21, 0.2], [6.71, -0.16], [7.46, 0.36], [7.75, -0.36], [8.21, 0.41],
+        [8.79, -0.34], [9.38, 0.16], [9.67, -0.21], [10.96, 0.09], [11.25, 0]];
+    const MEDIUM_DN = [
+        [0, 0], [0.16, 0.0134], [0.41, 0.0083], [0.62, -0.0068], [0.91, 0.0026], [1.08, 0.021],
+        [1.45, -0.0045], [1.75, 0.0093], [1.79, 0.0172], [1.91, 0.0218], [2.12, -0.0003], [2.29, -0.0047],
+        [2.62, 0.0173], [2.87, 0.0084], [3.08, -0.0072], [3.25, 0.0009], [3.29, 0.0101], [3.37, 0.0149],
+        [3.7, -0.0073], [3.91, -0.0042], [4.03, 0.0116], [4.16, 0.0184], [4.49, -0.0069], [4.66, -0.0038],
+        [4.7, 0.0093], [4.83, 0.0213], [5.16, 0.0057], [5.2, -0.0043], [5.33, -0.0083], [5.49, -0.0046],
+        [5.53, 0.0068], [5.66, 0.0116], [6.03, -0.0059], [6.33, 0.0082], [6.66, -0.0041], [6.91, 0.0012],
+        [7.21, 0.0134]];
+
     const READS = {
       "cal-check": { fixed: true, keys: [[0, 0], [3, 1 / 3], [6, 0]] },    // can squeeze: a slow 1/3-dial fall, 3 s down, 3 s back
 
@@ -652,21 +666,26 @@
       // turnaround made a keyframe, the clip's 0.5 s of stillness trimmed off the front. Its RISE swings stopped at
       // the left peg in the video (the needle there sat a little left of SET), so they may have wanted to go further.
       // SMALL is MEDIUM at half size. Both play once (about 11 s) and drift back; add loop to keep them going.
-      "medium-rs": {
-        keys: [[0, 0], [0.42, -0.27], [0.88, 0.22], [1.33, -0.17], [2.13, 0.36], [2.46, -0.36], [2.96, 0.4], [3.54, -0.31],
-        [3.92, 0.19], [4.38, -0.21], [5.3, -0.05], [6.21, 0.2], [6.71, -0.16], [7.46, 0.36], [7.75, -0.36], [8.21, 0.41],
-        [8.79, -0.34], [9.38, 0.16], [9.67, -0.21], [10.96, 0.09], [11.25, 0]]
-      },
-      "small-rs": {
-        keys: [[0, 0], [0.42, -0.135], [0.88, 0.11], [1.33, -0.085], [2.13, 0.18], [2.46, -0.18], [2.96, 0.2], [3.54, -0.155],
-        [3.92, 0.095], [4.38, -0.105], [5.3, -0.025], [6.21, 0.1], [6.71, -0.08], [7.46, 0.18], [7.75, -0.18], [8.21, 0.205],
-        [8.79, -0.17], [9.38, 0.08], [9.67, -0.105], [10.96, 0.045], [11.25, 0]]
-      },
+      "medium-rs": { keys: MEDIUM_RS },
+      "small-rs": { keys: scaled(MEDIUM_RS, 0.5) },
 
       // Theta bop: a small, quick, perfectly even swing, like a clock pendulum. Measured from video (theta_bop.gif):
       // 8 cycles, period 0.82 s, ±0.043 of the dial around where the needle was, first swing toward RISE.
       // Loops until pressed again, then drifts back.
       "theta-bop": { loop: 1, keys: [[0, 0], [0.205, -0.043], [0.615, 0.043], [1.025, -0.043]] },
+
+      // Dirty needles: a fast, low, ragged flutter that looks like theta bop until you see how it moves: clipped and
+      // squarish, with fast flicks between short holds, and no two swings alike. MEDIUM is transcribed from video
+      // (medium_dn.gif, 24 fps, 120×72): the needle's angle about its pivot, measured frame by frame, in degrees of
+      // mkvii's 108° dial (so 1° = 0.0093). A hand blocks the needle for ~2 s in the middle of the clip, and the camera
+      // reframes after it, so this is the two clean stretches (3.8 s + 2.8 s) joined with a flick, 7.2 s a loop, with the
+      // clip's first second of stillness trimmed off. Keys are the turning points, the holds and the fastest edges
+      // (the fit to the measured needle is within about 0.18°). The swing is about 0.03 of the dial peak to peak, a third
+      // of a box, and sits a touch toward FALL of where the needle started (the needle wasn't centred on the video's
+      // starting spot). The last key returns to [1] so the loop is seamless; it plays until pressed again, then drifts back.
+      // SMALL is MEDIUM at half size.
+      "medium-dn": { loop: 1, keys: MEDIUM_DN },
+      "small-dn": { loop: 1, keys: scaled(MEDIUM_DN, 0.5) },
 
       // Long fall blowdowns: the needle falls and keeps going because the resistance has really dropped, so the
       // baseline moves: the TA comes down 1/4, 1/2 or 1 division and stays there (the meter's needle runs off to FALL
