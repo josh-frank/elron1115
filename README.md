@@ -21,7 +21,7 @@ Skin resistance was discovered by several physicians independently, starting in 
 
 ### Sample rates
 
-Set `sps` and `hz` in a profile (`profiles/*.elron1115.toml`), or use the flags of the same name with `serve.py` and the curses tools in `cli/`. A flag overrides every profile, including ones picked in the GUI.
+Set `sps` and `hz` in a profile (`profiles/*.elron1115.toml`), or use the flags of the same name with `serve.py` and the curses tools in `cli/`. A flag overrides every profile, including ones picked in the GUI. The profile picked in the GUI is remembered in `profiles/.active` and used the next time `serve.py` starts (after a crash, restart or reboot); a `--profile` flag on the command line wins over it, and deleting the file goes back to `default`.
 
 - `--sps` sets how fast the ADS1115 converts: 8, 16, 32, 64, 128 (default), 250, 475 or 860. Lower is quieter, but can look more stair-stepped. Higher is noisier and follows fast changes more closely.
 - `--hz` sets how many frames a second are read, streamed and recorded. `hz = 0.0` or no setting means automatic: 20 in `serve.py` and 50 in the curses tools, lowered to 90% of `--sps` when the ADC is slower than that. Going above 90% of `--sps` repeats readings.

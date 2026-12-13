@@ -468,6 +468,32 @@ def resolve_profile(profile=None):
 PROFILE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
+# The GUI's choice, remembered across restarts: profiles/.active holds one profile name.
+# serve.py reads it only when no --profile flag is given, and writes it only when the
+# profile is picked in the GUI. Per-machine state, so it is git-ignored.
+ACTIVE_FILE = PROFILES_DIR / ".active"
+
+
+def read_active_profile():
+    """-> the saved profile's short name, or None if there is no usable one (no file, unreadable,
+    not a plain name, or the profile has been deleted)."""
+    try:
+        name = ACTIVE_FILE.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+    if PROFILE_NAME_RE.fullmatch(name) and (PROFILES_DIR / (name + PROFILE_SUFFIX)).is_file():
+        return name
+    return None
+
+
+def write_active_profile(name):
+    """Save `name` to profiles/.active; a temp file and a rename, so a power cut mid-write
+    can't leave a torn file. Raises OSError if profiles/ isn't writable."""
+    tmp = ACTIVE_FILE.with_name(ACTIVE_FILE.name + ".tmp")
+    tmp.write_text(name + "\n", encoding="utf-8")
+    os.replace(tmp, ACTIVE_FILE)
+
+
 def list_profiles():
     """Names (without .elron1115.toml) of the profiles in profiles/, sorted. Only plain
     names that resolve_profile() accepts as a bare name are listed."""

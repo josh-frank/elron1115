@@ -82,7 +82,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import read
 
 from elron1115 import (PROFILE_NAME_RE, Detector, Params, add_profile_args, list_profiles,
-                       load_params, params_from_args, profile_label, profile_name, srt_header)
+                       load_params, params_from_args, profile_label, profile_name,
+                       read_active_profile, srt_header, write_active_profile)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="0.0.0.0", help="bind address (default all interfaces)")
@@ -100,6 +101,14 @@ ap.add_argument("--compress", choices=("none", "gz", "xz"), default="none",
                      "slower, still trivial for a session); default none = plain, readable .srt")
 add_profile_args(ap)
 args = ap.parse_args()
+if args.profile is None:                               # no flag: --profile > profiles/.active > default
+    saved = read_active_profile()                      # the last profile picked in the GUI
+    if saved:
+        try:
+            load_params(saved, args.sets)
+            args.profile = saved
+        except (ValueError, OSError) as e:             # broken since it was saved: fall back, don't crash-loop
+            print(f"ignoring saved profile {saved!r}: {e}")
 try:
     params = params_from_args(args)                    # defaults < profile TOML < --set
 except (ValueError, FileNotFoundError) as e:
@@ -608,6 +617,10 @@ class Handler(BaseHTTPRequestHandler):
         if not restart_lock.acquire(blocking=False):
             self.reply_json(409, {"error": "already restarting"})
             return
+        try:
+            write_active_profile(name)                     # so a crash or reboot comes back to it
+        except OSError as e:                               # the switch still works, it just won't stick
+            print(f"could not save profiles/.active: {e}")
         self.reply_json(200, {"restarting": name})
         threading.Thread(target=restart_with, args=(name,)).start()
 
