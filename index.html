@@ -935,7 +935,7 @@
 
     // ── tone arm (manual; the only thing that ever moves `ref`) ──
     // Controls: number field (type a value), -/+ (fine) and --/++ (fast) buttons, hold to
-    // repeat, mouse wheel over the dial (1% a notch, Shift = 5%). "Up" always means up in
+    // repeat, mouse wheel over the dial (3% a notch, Shift = 15%). "Up" always means up in
     // the displayed unit, so in the Ω view the buttons and wheel run the other way in uS.
     const REF_MIN = 1e-3, REF_MAX = 1e4;                      // uS
     let ref = (() => {                                        // survives reloads and reconnects
@@ -979,11 +979,15 @@
     function calibrate() { sensitivity = 1 / ((ref ?? 1) * spanFrac()); }
     calibrate();
     let snapCarry = 0;                                        // part-grids from smooth scrolling
-    // + raises, - lowers (displayed unit). Off snap it moves by pct %; on snap, by `grids`.
+    // + raises, - lowers (displayed unit). It moves by pct %, times TA_SPEED. On snap it moves by
+    // the same amount in whole grid units, and never slower than `grids` of them.
+    const TA_SPEED = 3;                                       // one knob for buttons and wheel
     function stepRef(pct, grids) {
       if (ref === null) return;
+      pct *= TA_SPEED;
+      grids *= TA_SPEED;
       if (snap) {
-        snapCarry += grids;
+        snapCarry += Math.sign(grids) * Math.max(Math.abs(grids), ref * Math.abs(pct) / 100 / SNAP_GRID);
         const n = Math.trunc(snapCarry);
         snapCarry -= n;
         if (n) setRef(hubLimit(ref + dir() * n * SNAP_GRID));
@@ -1003,7 +1007,7 @@
       e.preventDefault();
       const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);     // lines -> pixels (Firefox)
       const notch = -Math.sign(dy) * (e.shiftKey ? 5 : 1) * Math.min(Math.abs(dy) / 100, 1);
-      stepRef(notch, notch);                                  // snap: one grid a notch
+      stepRef(notch, notch);                                  // snap: same speed, on the grid
     }, { passive: false });
 
     function holdRepeat(btn, step) {
@@ -1020,7 +1024,7 @@
       btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
       btn.onclick = e => { if (e.detail === 0) step(); };     // keyboard
     }
-    // tone arm: 0.25% / 2% a step; with snap on: 1 / 5 grid units a step
+    // tone arm: 0.75% / 6% a step (see TA_SPEED)
     // sensitivity: 8 / 2 steps to double; with snap on: 1 / 2 doubling marks a step
     function stepSens(sign, fast) {
       const doublings = snap ? (fast ? 2 : 1) : (fast ? 1 / 2 : 1 / 8);
