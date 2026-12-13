@@ -36,7 +36,8 @@ GET  /stream        Server-Sent Events. Default events are samples:
                     "state" or "ev" never notice them.
 POST /record/start  start recording to <outdir>/<timestamp>.srt   (idempotent)
 POST /record/stop   stop and write the .srt                       (idempotent)
-GET  /profiles      JSON {"profiles": [names], "active": name | null, "label": str}: every
+GET  /profiles      JSON {"profiles": [names], "active": name | null, "label": str,
+                    "gain": number (the display gain in effect)}: every
                     NAME.elron1115.toml in profiles/ next to this script, and the one in effect
 POST /profile       {"name": "cans"}: check profiles/cans.elron1115.toml loads, save any recording,
                     then restart this process (same PID) with --profile cans. The page's stream
@@ -548,6 +549,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply_json(403, {"error": "refused: unexpected Host header"})
             return
         self.reply_json(200, {"profiles": list_profiles(), "active": ACTIVE_PROFILE, "label": PROFILE,
+                              "gain": params.gain,
                               "shutdown": os.path.exists(POWEROFF[0])})
 
     def same_origin(self):

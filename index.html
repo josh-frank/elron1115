@@ -830,7 +830,8 @@
       try { const v = parseFloat(localStorage.sensLog); return v > 0 ? clamp(v, SENS_MIN, SENS_MAX) : 8; } catch (e) { return 8; }
     })();
     let sensitivity = 1;                                      // set by calibrate() once ref is known
-    const spanFrac = () => SENS_FULL / sens / 100;            // half the dial, as a fraction of ref
+    let gain = 1;                                             // from the profile, via /profiles
+    const spanFrac = () => SENS_FULL / (sens * gain) / 100;   // half the dial, as a fraction of ref
     const showSens = () => { $("sens").value = +sens.toFixed(2); };
     showSens();
     function setSens(x) {
@@ -838,6 +839,12 @@
       if (snap) sens = toMark(sens);
       showSens();
       save("sensLog", sens);
+      calibrate();
+      placeNeedle();
+      render();
+    }
+    function setGain(x) {                                     // absent on an older server: 1
+      gain = x > 0 ? x : 1;
       calibrate();
       placeNeedle();
       render();
@@ -1442,7 +1449,8 @@
     // "±4% (±5.00 µS)": the setting as a percentage, then what that is in the chosen unit
     function withPct(detail) {
       const pct = "±" + +(spanFrac() * 100).toPrecision(2) + "%";
-      return detail ? `${pct} (${detail})` : pct;
+      const boost = gain === 1 ? "" : ` gain ×${+gain.toFixed(2)}`;
+      return (detail ? `${pct} (${detail})` : pct) + boost;
     }
 
     function render() {
@@ -1675,6 +1683,7 @@
         sel.disabled = false;
         row.hidden = !d.profiles.length;
         $("shutdown-row").hidden = !d.shutdown;
+        setGain(d.gain);
       } catch (e) {
         row.hidden = true;                              // older server or another origin
         $("shutdown-row").hidden = true;
@@ -1784,7 +1793,7 @@
       const span = rise.hi - rise.lo;
       const half = span / (2 * sweep);       // uS from center to dial end that gives that sweep
       const at = rise.lo - (2 * start - 1) * half;            // where the tone arm will end up
-      setSens(SENS_FULL / (100 * half / at));
+      setSens(SENS_FULL / (100 * half / at) / gain);
       setRef(refFor(rise.lo, start));
       const got = span * sensitivity / 2;    // less than asked if Sensitivity hit its limit
       showNote(t("note.set_up", "set up: squeeze +{rise}% swept {swept}% of the dial", { rise: ((rise.hi / rise.lo - 1) * 100).toFixed(0), swept: Math.round(got * 100) }));
