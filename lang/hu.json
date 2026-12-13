@@ -7,7 +7,7 @@
   "label.scale": "skála",
   "label.units": "egység",
   "label.snap": "rács",
-  "title.snap": "a tónuskart és a skála jelöléseit kerek rácshoz igazítja",
+  "title.snap": "a hangkar kerek µS-rácsra, az érzékenység duplázási fokozatokra ugrik",
   "title.wipe": "a poligram törlése és újrakezdése",
   "label.physics": "fizika",
   "title.physics": "rugózás, csillapítás és ütközési pattogás a mutatón és a dobokon",

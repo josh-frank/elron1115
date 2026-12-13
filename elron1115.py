@@ -120,6 +120,7 @@ class Params:
     vcc_v: float = 3.3              # hardware (read.py, not the detector): the supply across it, volts
     sps: float = 128.0              # hardware (read.py, not the detector): ADS1115 conversions a second
     hz: float = 0.0                 # hardware (read.py, not the detector): frames a second, 0 = automatic
+    gain: float = 1.0               # display (index.html, not the detector): multiplies needle sensitivity
 
 
 HIST_S = 60.0
@@ -526,6 +527,8 @@ def load_params(profile=None, sets=None):
     p = params_from_sets(sets, base)
     if not (p.r_ref_ohm > 0 and p.vcc_v > 0):
         raise ValueError(f"r_ref_ohm and vcc_v must be positive (got {p.r_ref_ohm}, {p.vcc_v})")
+    if not (0 < p.gain < math.inf):
+        raise ValueError(f"gain must be a positive number (got {p.gain:g})")
     if p.sps not in SPS_CHOICES:
         raise ValueError(f"sps must be one of {', '.join(map(str, SPS_CHOICES))} (got {p.sps:g})")
     if not (p.hz == 0 or MIN_HZ <= p.hz <= SPS_CHOICES[-1]):

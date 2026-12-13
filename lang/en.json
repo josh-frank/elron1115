@@ -7,7 +7,7 @@
   "label.scale": "scale",
   "label.units": "units",
   "label.snap": "snap",
-  "title.snap": "keep the tone arm and dial ticks on a round grid",
+  "title.snap": "snap the tone arm to a round µS grid, and sensitivity to its doubling marks",
   "title.wipe": "clear the polygram and start it over",
   "label.physics": "physics",
   "title.physics": "spring, damping and peg bounce on the needle and drums",

@@ -553,7 +553,7 @@
           <div class="ta-row">
             <button class="btn" id="sens-dn2" data-i18n-title="title.sens-dn2" title="sensitivity: lower fast (hold to repeat)">−−</button>
             <button class="btn" id="sens-dn" data-i18n-title="title.sens-dn" title="sensitivity: lower (hold to repeat)">−</button>
-            <input id="sens" type="number" step="any" min="0.01" max="5" value="2" data-i18n-aria-label="aria.sensitivity" aria-label="sensitivity">
+            <input id="sens" type="number" step="any" min="0.5" max="64" value="8" data-i18n-aria-label="aria.sensitivity" aria-label="sensitivity">
             <button class="btn" id="sens-up" data-i18n-title="title.sens-up" title="sensitivity: raise (hold to repeat)">+</button>
             <button class="btn" id="sens-up2" data-i18n-title="title.sens-up2" title="sensitivity: raise fast (hold to repeat)">++</button>
           </div>
@@ -637,7 +637,7 @@
         <input type="checkbox" id="left">
       </label>
 
-      <label class="row" data-i18n-title="title.snap" title="keep the tone arm and dial ticks on a round grid">
+      <label class="row" data-i18n-title="title.snap" title="snap the tone arm to a round µS grid, and sensitivity to its doubling marks">
         <span class="row-label" data-i18n="label.snap">snap</span>
         <input type="checkbox" id="snap">
       </label>
@@ -790,7 +790,8 @@
     // A manual tone arm, like the real thing. `ref` is the conductance (uS) at which
     // the needle reads centered, and nothing but you ever moves it:
     //     needle position = (smoothed reading - ref) * sensitivity,   full scale = ±1
-    // so the dial spans ref ± 1/sensitivity uS. Conductance up (resistance falls)
+    // so the dial spans ref ± 1/sensitivity uS. That span is a PERCENTAGE of the tone arm (see
+    // "sensitivity" below), so a setting behaves the same at any tone arm. Conductance up (resistance falls)
     // swings the needle right/clockwise. When it pegs, turn the tone arm to re-center.
     // Auto-Squeeze: where the needle rests, and how far a can squeeze should sweep it.
     // Both are fractions of the dial, 0 = the RISE end (left), 1 = the FALL end (right):
@@ -810,36 +811,47 @@
     const ZONES = [["RISE", 0, SET_LO], ["SET", SET_LO, SET_HI], ["FALL", SET_HI, 1]];
 
     // ── grid snapping ──
-    // With "snap" on, the tone arm and the uS per dial tick are both whole multiples of
-    // SNAP_GRID (uS), so every tick lands on the grid. 1.0 / 20 = 0.05 uS; 1.0 / 60 is finer.
+    // With "snap" on, the tone arm is a whole multiple of SNAP_GRID (uS), and sensitivity
+    // sits on a doubling mark (0.5 1 2 4 ... 64). 1.0 / 20 = 0.05 uS; 1.0 / 60 is finer.
     const SNAP_GRID = 1.0 / 20;
     let snap = load("snap", "off", ["off", "on"]) === "on";
     $("snap").checked = snap;
     const toGrid = x => Math.max(1, Math.round(x / SNAP_GRID)) * SNAP_GRID;
-    // tick step = 2 / (sensitivity * TICKS) uS, and TICKS is 6
-    const gridsPerTick = () => Math.max(1, Math.round(1 / (3 * sensitivity * SNAP_GRID)));
 
-    let sensitivity = (() => {                                // survives reloads, like ref
-      try { const v = parseFloat(localStorage.sens); return v > 0 ? v : 2; } catch (e) { return 2; }
+    // ── sensitivity ──
+    // `sens` is the number on the knob, on a log scale: higher is more sensitive, and doubling it
+    // halves the span. Center to edge of the dial is SENS_FULL / sens percent of the tone arm:
+    // 1 = ±32%, 8 = ±4%, 64 = ±0.5%. `sensitivity` (dial half-widths per uS) is derived from it
+    // and the tone arm by calibrate(), which must run whenever either one changes.
+    const SENS_MIN = 0.5, SENS_MAX = 64, SENS_FULL = 32;
+    const toMark = x => 2 ** Math.round(Math.log2(x));
+    let sens = (() => {                                       // survives reloads, like ref
+      // a new key: the old "sens" was in 1/uS and means something else
+      try { const v = parseFloat(localStorage.sensLog); return v > 0 ? clamp(v, SENS_MIN, SENS_MAX) : 8; } catch (e) { return 8; }
     })();
-    $("sens").value = +sensitivity.toFixed(3);
+    let sensitivity = 1;                                      // set by calibrate() once ref is known
+    let gain = 1;                                             // from the profile, via /profiles
+    const spanFrac = () => SENS_FULL / (sens * gain) / 100;   // half the dial, as a fraction of ref
+    const showSens = () => { $("sens").value = +sens.toFixed(2); };
+    showSens();
     function setSens(x) {
-      const el = $("sens");
-      const min = parseFloat(el.min), max = parseFloat(el.max);
-      if (snap) {                   // one grid unit per tick may need more zoom than the usual max
-        const top = Math.max(max, 1 / (3 * SNAP_GRID));
-        const n = Math.max(1, Math.ceil(1 / (3 * top * SNAP_GRID) - 1e-9),
-          Math.round(1 / (3 * clamp(x, min, top) * SNAP_GRID)));
-        sensitivity = 1 / (3 * n * SNAP_GRID);
-      } else sensitivity = clamp(x, min, max);
-      el.value = +sensitivity.toFixed(3);
-      save("sens", sensitivity);
+      sens = clamp(x, SENS_MIN, SENS_MAX);
+      if (snap) sens = toMark(sens);
+      showSens();
+      save("sensLog", sens);
+      calibrate();
+      placeNeedle();
+      render();
+    }
+    function setGain(x) {                                     // absent on an older server: 1
+      gain = x > 0 ? x : 1;
+      calibrate();
       placeNeedle();
       render();
     }
     $("sens").onchange = e => {
       const x = parseFloat(e.target.value);
-      setSens(x > 0 ? x : sensitivity);                       // junk reverts
+      setSens(x > 0 ? x : sens);                              // junk reverts
     };
 
     // ── needle state ──
@@ -930,7 +942,7 @@
 
     // ── tone arm (manual; the only thing that ever moves `ref`) ──
     // Controls: number field (type a value), -/+ (fine) and --/++ (fast) buttons, hold to
-    // repeat, mouse wheel over the dial (1% a notch, Shift = 5%). "Up" always means up in
+    // repeat, mouse wheel over the dial (3% a notch, Shift = 15%). "Up" always means up in
     // the displayed unit, so in the Ω view the buttons and wheel run the other way in uS.
     const REF_MIN = 1e-3, REF_MAX = 1e4;                      // uS
     let ref = (() => {                                        // survives reloads and reconnects
@@ -967,15 +979,22 @@
       ref = clamp(x, REF_MIN, REF_MAX);
       if (snap) ref = toGrid(ref);
       save("ref", ref);
+      calibrate();
       placeNeedle();
       render();
     }
+    function calibrate() { sensitivity = 1 / ((ref ?? 1) * spanFrac()); }
+    calibrate();
     let snapCarry = 0;                                        // part-grids from smooth scrolling
-    // + raises, - lowers (displayed unit). Off snap it moves by pct %; on snap, by `grids`.
+    // + raises, - lowers (displayed unit). It moves by pct %, times TA_SPEED. On snap it moves by
+    // the same amount in whole grid units, and never slower than `grids` of them.
+    const TA_SPEED = 3;                                       // one knob for buttons and wheel
     function stepRef(pct, grids) {
       if (ref === null) return;
+      pct *= TA_SPEED;
+      grids *= TA_SPEED;
       if (snap) {
-        snapCarry += grids;
+        snapCarry += Math.sign(grids) * Math.max(Math.abs(grids), ref * Math.abs(pct) / 100 / SNAP_GRID);
         const n = Math.trunc(snapCarry);
         snapCarry -= n;
         if (n) setRef(hubLimit(ref + dir() * n * SNAP_GRID));
@@ -995,7 +1014,7 @@
       e.preventDefault();
       const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);     // lines -> pixels (Firefox)
       const notch = -Math.sign(dy) * (e.shiftKey ? 5 : 1) * Math.min(Math.abs(dy) / 100, 1);
-      stepRef(notch, notch);                                  // snap: one grid a notch
+      stepRef(notch, notch);                                  // snap: same speed, on the grid
     }, { passive: false });
 
     function holdRepeat(btn, step) {
@@ -1012,12 +1031,11 @@
       btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
       btn.onclick = e => { if (e.detail === 0) step(); };     // keyboard
     }
-    // tone arm: 0.25% / 2% a step; sensitivity: 0.01 / 0.1 a step
-    // with snap on: 1 / 5 grid units a step for both
+    // tone arm: 0.75% / 6% a step (see TA_SPEED)
+    // sensitivity: 8 / 2 steps to double; with snap on: 1 / 2 doubling marks a step
     function stepSens(sign, fast) {
-      if (!snap) { setSens(+(sensitivity + sign * (fast ? 0.1 : 0.01)).toFixed(3)); return; }
-      const n = Math.max(1, gridsPerTick() - sign * (fast ? 5 : 1));  // more zoom = smaller ticks
-      setSens(1 / (3 * n * SNAP_GRID));
+      const doublings = snap ? (fast ? 2 : 1) : (fast ? 1 / 2 : 1 / 8);
+      setSens(sens * 2 ** (sign * doublings));
     }
     for (const [id, sign, fast] of [["dn2", -1, true], ["dn", -1, false], ["up", 1, false], ["up2", 1, true]]) {
       holdRepeat($("ta-" + id), () => stepRef(sign * (fast ? 2 : 0.25), sign * (fast ? 5 : 1)));
@@ -1161,7 +1179,7 @@
 
     // ── drum meter: two rulers sliding under a fixed index, like a Detecto scale ──
     // The drums show the reading itself, in absolute conductance, and turn only when the
-    // reading moves; the tone arm never moves them. Sensitivity zooms them: the coarse
+    // reading moves; the tone arm never moves them. Sensitivity and the tone arm zoom them: the coarse
     // drum's window is ±1/sensitivity uS around the reading. The fine drum is DRUM_FINE x
     // more magnified, so its tall ticks land on the coarse drum's short ones.
     // The grey bands are the pegs, where a needle would be pinned: beyond tone arm
@@ -1364,7 +1382,7 @@
       let dec = decimalsFor(k / (sensitivity * TICKS / 2));
       if (snap) {
         const exact = d => g.every(v => Math.abs(v * k - +(v * k).toFixed(d)) < 1e-6);
-        dec = [0, 1, 2, 3].find(exact) ?? 3;
+        dec = [0, 1, 2, 3].find(exact) ?? dec;
       }
       return { text: g.map(v => (v * k).toFixed(dec).replace("-", MINUS)), caption };
     }
@@ -1428,6 +1446,13 @@
       $("led-scale").innerHTML = l;
     }
 
+    // "±4% (±5.00 µS)": the setting as a percentage, then what that is in the chosen unit
+    function withPct(detail) {
+      const pct = "±" + +(spanFrac() * 100).toPrecision(2) + "%";
+      const boost = gain === 1 ? "" : ` gain ×${+gain.toFixed(2)}`;
+      return (detail ? `${pct} (${detail})` : pct) + boost;
+    }
+
     function render() {
       $("us").textContent = showVal(lastG);
       syncTa();
@@ -1435,12 +1460,12 @@
       const half = 1 / sensitivity;                            // uS from center to dial end
       if (units === "h") {                                     // change in hub at the right end / left end
         const dH = d => { const x = hubOf(ref + d) - hubOf(ref); return signed(x, Math.abs(x).toFixed(2)); };
-        $("sens-v").textContent = ref != null && ref > 0 ? `${dH(half)} / ${dH(-half)} hub` : "—";
+        $("sens-v").textContent = withPct(ref != null && ref > 0 ? `${dH(half)} / ${dH(-half)} hub` : null);
       } else if (units === "r") {
         const ok = ref != null && ref > 0;
-        $("sens-v").textContent = ok ? `${showDR(dR(half))} / ${showDR(dR(-half))}` : "—";
+        $("sens-v").textContent = withPct(ok ? `${showDR(dR(half))} / ${showDR(dR(-half))}` : null);
       } else {
-        $("sens-v").textContent = "±" + fmtC(half);
+        $("sens-v").textContent = withPct(ref != null ? "±" + fmtC(half) : null);
       }
       renderScales();
     }
@@ -1460,16 +1485,17 @@
       save("snap", snap ? "on" : "off");
       snapCarry = 0;
       if (snap) {
-        setSens(sensitivity);
+        setSens(sens);
         if (ref !== null) setRef(ref);
       }
       scaleKey = "";
       render();
     };
     if (snap) {                                               // snap what was restored on load
-      sensitivity = 1 / (3 * gridsPerTick() * SNAP_GRID);
-      $("sens").value = +sensitivity.toFixed(3);
+      sens = toMark(sens);
+      showSens();
       if (ref !== null) ref = toGrid(ref);
+      calibrate();
     }
 
     // ── polygram (canvas) ──
@@ -1657,6 +1683,7 @@
         sel.disabled = false;
         row.hidden = !d.profiles.length;
         $("shutdown-row").hidden = !d.shutdown;
+        setGain(d.gain);
       } catch (e) {
         row.hidden = true;                              // older server or another origin
         $("shutdown-row").hidden = true;
@@ -1683,17 +1710,18 @@
     // ── auto-squeeze and auto-center: plain arithmetic on the page's own samples ──
     // Nothing here touches the detector or its events, so it keeps working if that is
     // split off. One idea runs through it: a reading g sits at dial fraction
-    // ((g - tone arm) * sensitivity + 1) / 2, so to put g at fraction f the tone arm
-    // must be g - (2f - 1) / sensitivity.
+    // ((g - tone arm) * sensitivity + 1) / 2, where sensitivity = 1 / (tone arm * spanFrac()),
+    // so to put g at fraction f the tone arm must be g / (1 + (2f - 1) * spanFrac()).
     //   Auto-center: rests the reading (median of the last 1.5 s) at AUTO_SQUEEZE_START.
     //   Auto-squeeze: press it, squeeze the cans and let go within AUTO_SQUEEZE_WINDOW_S.
     //   The biggest rise in that time (a squeeze is a fall in resistance) is the sweep:
-    //   Sensitivity = 2 * SWEEP / rise, then the pre-squeeze reading goes to START.
+    //   Sensitivity is set so that the rise covers SWEEP of the dial (the nearest mark with
+    //   snap on), then the pre-squeeze reading goes to START.
     const medianOf = a => {
       const b = [...a].sort((x, y) => x - y), m = b.length >> 1;
       return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2;
     };
-    const refFor = (g, f) => g - (2 * f - 1) / sensitivity;
+    const refFor = (g, f) => g / (1 + (2 * f - 1) * spanFrac());
     function squeezeFracs() {                // -> [start, sweep], as far as the dial allows
       const start = clamp(AUTO_SQUEEZE_START, 0, 1);
       return [start, Math.min(clamp(AUTO_SQUEEZE_SWEEP, 0, 1), 1 - start)];
@@ -1763,7 +1791,9 @@
       const [start, sweep] = squeezeFracs();
       if (sweep <= 0) { showNote(t("note.squeeze_config", "auto-squeeze: check AUTO_SQUEEZE_START and AUTO_SQUEEZE_SWEEP"), "bad"); return; }
       const span = rise.hi - rise.lo;
-      setSens(2 * sweep / span);
+      const half = span / (2 * sweep);       // uS from center to dial end that gives that sweep
+      const at = rise.lo - (2 * start - 1) * half;            // where the tone arm will end up
+      setSens(SENS_FULL / (100 * half / at) / gain);
       setRef(refFor(rise.lo, start));
       const got = span * sensitivity / 2;    // less than asked if Sensitivity hit its limit
       showNote(t("note.set_up", "set up: squeeze +{rise}% swept {swept}% of the dial", { rise: ((rise.hi / rise.lo - 1) * 100).toFixed(0), swept: Math.round(got * 100) }));

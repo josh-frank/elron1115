@@ -10,6 +10,9 @@ vcc_v           = 3.3           # hardware: supply across the divider, volts
 sps             = 128.0         # ADC conversions a second: 8 16 32 64 128 250 475 860; lower is quieter
 hz              = 0.0           # frames a second; 0.0 = automatic (20 in serve.py, less if sps is slow)
 
+# --- display (index.html only; the detector ignores it) ----------------------
+gain            = 1.0           # multiplies needle sensitivity: 2.0 makes setting 8 act like 16
+
 # --- setup-dependent: sample rate, noise floor, electrode contact ------------
 smooth_tau_s    = 0.33          # tiny input filter
 flat_pct        = 2.0           # "flat" = within this many % over settle_s
