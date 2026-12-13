@@ -11,6 +11,39 @@ An electropsychometer measures skin resistance (electricity flow), and consists 
 
 Skin resistance was discovered by several physicians independently, starting in the late 19th century. The electrpsychometer was probably<a href="#notes">*</a> invented by chiropractor and engineer [Volney Mathison](https://en.wikipedia.org/wiki/Volney_Mathison) (1897-1965). It is most known for its role in auditing, the core and main practice of scientology - both created by Mathison's much-better-known colleague and onetime collaborator, L. Ron Hubbard.
 
+## Hardware
+
+Parts: a Raspberry Pi with I2C, an ADS1115 breakout, a 100 kΩ reference resistor (1% or better; measure it), two electrodes ("cans") and leads. Run it from a battery or an isolated supply.
+
+| ADS1115 | Raspberry Pi / circuit |
+| --- | --- |
+| VDD | 3V3 (pin 1) |
+| GND | GND (pin 6) |
+| SDA | GPIO 2 / SDA (pin 3) |
+| SCL | GPIO 3 / SCL (pin 5) |
+| ADDR | GND (I2C address `0x48`, the default; use `--addr` if you wire it differently) |
+| AIN0 | midpoint of the divider below |
+
+```
+3V3 ──[100 kΩ]──┬── AIN0
+                │
+           (red lead)
+               skin
+          (black lead)
+                │
+               GND
+```
+
+**How a reading is made.** `read.py` runs the ADS1115 continuously on AIN0 vs GND at ±4.096 V (125 µV per count). The skin and the reference resistor form a voltage divider, so with `v` the voltage at AIN0:
+
+```
+G (µS) = (vcc - v) / (v · r_ref) · 10⁶          R (Ω) = 1 / G
+```
+
+`vcc` and `r_ref` come from the profile (`vcc_v`, `r_ref_ohm`), so measure both and set them. `G` is `null` (no contact) when `v` is within 1 mV of either rail. The same conversion drives every display unit: µS, nS, resistance, and "hub" (see [hub.md](hub.md)).
+
+Check the wiring before anything else: `i2cdetect -y 1` should show `48`.
+
 ## Installation/Setup
 
 - Set up your Raspberry Pi for gadget mode and run `bash ./install.sh`
@@ -18,6 +51,19 @@ Skin resistance was discovered by several physicians independently, starting in 
 - Once installed, just connect/boot over USB in gadget mode and open a web browser!
   - `http://elron1115.local:8008/` on Windows
   - `http://10.*.*.1:8008/` on Mac/Linux
+
+`install.sh` installs `tmux`, `i2c-tools` and `python3-venv`, enables I2C, adds you to the `i2c` group, creates `.venv` with `smbus2` (Python 3.11+ is required for `tomllib`), writes the systemd unit, and adds a sudoers rule so the GUI's "shut down pi" button can power off. Reboot afterwards.
+
+Day to day:
+
+```
+tmux attach -t elron1115            # watch the server's output (Ctrl-b d to leave it running)
+sudo systemctl restart elron1115    # after editing a profile or code (saves any recording first)
+sudo systemctl stop elron1115       # stop it, e.g. to run serve.py by hand
+python3 serve.py --port 8008 --sps 64 --no-record    # by hand: see the flags below
+```
+
+`serve.py` flags: `--host` (default `0.0.0.0`), `--port` (8008), `--outdir` (`sessions/`), `--origin` (CORS origin for the stream, default `*`), `--no-record` (don't start recording at launch), `--compress none|gz|xz` (the service uses `gz`), `--profile`, `--set NAME=VALUE`, plus `--bus`, `--addr`, `--sps`, `--hz` for the ADC. Run `python3 serve.py -h` for the full list.
 
 ### Sample rates
 
@@ -30,6 +76,39 @@ For example, `python3 serve.py --sps 16` runs a quiet ADC at 14.4 frames a secon
 
 The detector's time settings are in seconds and need no changes. If you change `--sps` a lot, check the noise-sensitive ones: `flat_pct`, `tonic_swing_pct` and `tonic_turns`.
 
+### Profiles
+
+A profile is a flat TOML file of numbers, `profiles/NAME.elron1115.toml`. Every key is a field of `Params` in `elron1115.py`; omitted keys use the defaults, and an unknown key or non-number is an error. Values are floats (`2.0`, not `2`). `default.elron1115.toml` documents every key. The groups:
+
+- **calibration:** `r_ref_ohm`, `vcc_v`. Use a multimeter.
+- **rates:** `sps`, `hz` (above).
+- **display:** `gain` scales needle sensitivity in `index.html` only.
+- **setup-dependent:** `smooth_tau_s`, `flat_pct`, `min_rate_pct_s`, `rate_win_s`, `gap_s`, `slow_tau_s`: noise floor and electrode contact.
+- **dynamics / events:** `settle_s`, `start_pct`, `min_amp_pct`, `reversal_frac`, `stall_s` and friends: what counts as a READ.
+- **cans:** `cans_off_uS` and `cans_on_uS` set the contact thresholds (with hysteresis).
+- **tonic:** the `tonic_*` keys control the TA (tonic) trend counter.
+
+Precedence, lowest to highest: built-in defaults, the TOML profile, `--set NAME=VALUE`, then the `--sps` / `--hz` flags. To make a new profile, copy `default.elron1115.toml` to `profiles/cans.elron1115.toml`, edit it, and pick it from the GUI's **profile** dropdown (or `--profile cans`). Picking one saves any recording and restarts the server with it; the choice is remembered in `profiles/.active`. Each recording stores the params it used in its first cue, so a session can be reproduced. `tuner.html` in the repo root is a page for tuning profile values.
+
+### Using it
+
+- `/` is the GUI; `/vintage/` lists the older meter faces (`/mkv`, `/mkvii`, `/hm4`); `/editor` crops and edits saved sessions.
+- `python3 cli/preflight.py` (with `serve.py` running) is a 25-second "am I in good shape to meter?" check: contact, rest, then squeeze. Exit code 0 is YES, 1 MAYBE, 2 NO. `--sim good|weak|noisy|dry|open` runs it with no hardware.
+- `cli/curses-meter.py` and `cli/curses-polygram.py` are terminal meters that talk to the ADC directly; they work over plain SSH.
+- **Recording** starts at launch unless `--no-record`. Samples go to `sessions/<timestamp>.raw.csv` first, synced about once a second, so a power cut loses only the last moments; a leftover `.raw.csv` is converted at the next start. The finished `.srt` has one cue per sample (µS, or `OPEN` for no contact); `.srt.gz` files open with `zcat` / `zless`.
+
+The HTTP API (same machine or SSH tunnel; the state-changing routes refuse other origins):
+
+| Route | What |
+| --- | --- |
+| `GET /stream` | Server-Sent Events: samples `{t, v, g, s, ts, tr, td}`, plus `rec`, `state` and `ev` events. `curl -N http://elron1115.local:8008/stream` |
+| `POST /record/start`, `/record/stop` | start or stop recording (idempotent) |
+| `GET /profiles`, `POST /profile` | list profiles; switch (`{"name": "cans"}`) |
+| `GET /sessions`, `GET /sessions/X` | list or download saved sessions |
+| `POST /shutdown` | save, then power off the Pi |
+
+The docstring at the top of `serve.py` is the full reference.
+
 ### Tips for getting great reads
 
 - Use a few drops of pure glycerine or other humectant on the hands to improve conductance.
@@ -37,17 +116,13 @@ The detector's time settings are in seconds and need no changes. If you change `
 - Use a laptop running from its own battery power. Mains electricity can cause its own distinctive form of interference: visible as a distinct 'wobbling' sine wave (especially noticeable in glow mode).
 - Test your board/resistor with a multimeter; don't assume the rated power/resistance is correct.
 
-## Diagram
+### Troubleshooting
 
-```
-3V3 ──[100 kΩ]──┬── AIN0
-                │
-           (red lead)
-               skin
-          (black lead)
-                │
-               GND
-```
+- **Page won't load / "stream lost":** check `tmux attach -t elron1115`. The server restarts itself two seconds after a crash, and the traceback will be there.
+- **I2C errors, or readings stay empty:** `i2cdetect -y 1` should show `48`. Recheck SDA/SCL, `ADDR`, and that I2C is enabled (`sudo raspi-config nonint do_i2c 0`). After a bus error the reader reopens the bus every second by itself.
+- **Always "no contact" or pinned at the top:** the reading is out of the usable range. Check the resistor, the leads, and that both electrodes touch skin.
+- **Numbers are off by a constant factor:** `r_ref_ohm` or `vcc_v` don't match your actual parts; measure them.
+- **Noisy trace:** see the tips below, then try a lower `--sps` and re-check the noise-sensitive settings.
 
 ## Why?
 
