@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flappy Thetan</title>
+<style>
+  :root { color-scheme: dark; --sky:#1b1f4b; --ink:#f3eedc; --glow:#8ff0e0; --brass:#d6a84f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#101233; color:var(--ink); font:15px/1.4 Georgia, serif; }
+  body { display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px; }
+  canvas { flex:1; min-height:0; max-width:100%; aspect-ratio:2/3; touch-action:none; border-radius:10px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:center; align-items:center; }
+  input { font:inherit; color:inherit; background:var(--sky); border:1px solid var(--brass); border-radius:6px; padding:3px 6px; }
+  input[type=number] { width:4.5em; }
+  #url { width:19em; max-width:80vw; }
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="600" aria-label="Flappy Thetan game"></canvas>
+<div class="bar">
+  <label>Flap on rise of <input id="rise" type="number" value="8" min="1" max="40" step="0.5"> %</label>
+  <label>Re-arm on fall of <input id="fall" type="number" value="4" min="0.5" max="30" step="0.5"> %</label>
+  <label>Meter <input id="url" value="http://elron1115.local:8008/stream"></label>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const cx = $("c").getContext("2d");
+const W = 400, H = 600, PLAY = 520, BX = 100, R = 13;
+const GRAV = 1000, LIFT = 250, SPEED = 110, GAP = 190, EVERY = 260;
+
+// squeeze trigger
+let armed = true, lo = null, hi = 0, trace = [];
+function sample(g) {
+  if (g == null || !(g > 0)) { lo = null; armed = true; return; }
+  let hit = false;
+  if (lo === null) lo = hi = g;
+  if (armed) {
+    lo = Math.min(lo, g);
+    if (g >= lo * (1 + $("rise").value / 100)) { hit = true; armed = false; hi = g; flap(); }
+  } else {
+    hi = Math.max(hi, g);
+    if (g <= hi * (1 - $("fall").value / 100)) { armed = true; lo = g; }
+  }
+  trace.push({ g, hit });
+  if (trace.length > 160) trace.shift();
+}
+
+// meter stream
+let es, live = false, lastRx = -1e9, contact = false;
+function connect() {
+  if (es) es.close();
+  live = false; lo = null; trace = [];
+  es = new EventSource($("url").value);
+  es.onopen = () => { live = false; lo = null; trace = []; };
+  // the server replays 60 s first, then sends "rec": ignore frames until then
+  es.addEventListener("rec", () => live = true);
+  es.onmessage = e => {
+    if (!live) return;
+    const d = JSON.parse(e.data);
+    lastRx = performance.now();
+    contact = d.g != null && d.s !== "CANS_OFF";
+    sample(contact ? d.g : null);
+  };
+}
+$("url").onchange = connect;
+
+// game
+let state, y, vy, gates, score, diedAt, keys = false, best = 0;
+try { best = +localStorage.getItem("thetanBest") || 0; } catch {}
+function reset() { state = "ready"; y = 260; vy = 0; gates = []; score = 0; }
+function flap() {
+  if (state === "over") { if (performance.now() - diedAt > 1200) reset(); return; }
+  state = "play"; vy = -LIFT;
+}
+function manual() { keys = true; flap(); }
+addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); if (!e.repeat) manual(); }
+});
+$("c").addEventListener("pointerdown", manual);
+
+function addGate() {
+  const prev = gates.length ? gates[gates.length - 1].top : 165;
+  const top = Math.max(40, Math.min(PLAY - GAP - 40, prev + (Math.random() - 0.5) * 240));
+  gates.push({ x: W + 20, top, passed: false });
+}
+function die() {
+  state = "over"; diedAt = performance.now();
+  best = Math.max(best, score);
+  try { localStorage.setItem("thetanBest", best); } catch {}
+}
+function step(dt) {
+  vy = Math.min(vy + GRAV * dt, 320);
+  y += vy * dt;
+  if (y < R) { y = R; vy = 0; }
+  if (!gates.length || gates[gates.length - 1].x < W + 20 - EVERY) addGate();
+  for (const g of gates) {
+    g.x -= SPEED * dt;
+    if (BX + R > g.x && BX - R < g.x + 56 && (y - R < g.top || y + R > g.top + GAP)) die();
+    if (!g.passed && g.x + 56 < BX - R) { g.passed = true; score++; }
+  }
+  gates = gates.filter(g => g.x > -60);
+  if (y + R > PLAY) die();
+}
+
+// drawing
+const stars = Array.from({ length: 50 }, () => [Math.random() * W, Math.random() * PLAY, Math.random() * 1.5 + 0.5]);
+function box(x, yy, w, h, c) { cx.fillStyle = c; cx.fillRect(x, yy, w, h); }
+function dot(x, yy, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(x, yy, r, 0, 7); cx.fill(); }
+function text(s, yy, size, c = "#f3eedc") {
+  cx.fillStyle = c; cx.font = size + "px Georgia, serif"; cx.textAlign = "center"; cx.fillText(s, W / 2, yy);
+}
+function draw(t, lost) {
+  box(0, 0, W, PLAY, "#1b1f4b");
+  for (const [x, yy, r] of stars) dot((x - t * 0.008 * r + 1e6 * W) % W, yy, r, "#7d83c4");
+  for (const g of gates) {
+    for (const [a, b] of [[0, g.top], [g.top + GAP, PLAY - g.top - GAP]]) box(g.x + 6, a, 44, b, "#6b5630");
+    box(g.x, g.top - 14, 56, 14, "#d6a84f");
+    box(g.x, g.top + GAP, 56, 14, "#d6a84f");
+  }
+  // the thetan: a glowing wisp with a trailing tail
+  const by = state === "ready" ? y + Math.sin(t / 300) * 5 : y;
+  for (let i = 5; i > 0; i--) dot(BX - i * 7, by + Math.sin(t / 110 + i) * 3 + i, R - i * 2, "rgba(143,240,224,0.3)");
+  dot(BX, by, R + 7, "rgba(143,240,224,0.2)");
+  dot(BX, by, R, "#8ff0e0");
+  dot(BX + 3, by - 3, 2.5, "#1b1f4b");
+  dot(BX + 9, by - 3, 2.5, "#1b1f4b");
+
+  // signal strip: your squeezes, with a brass dot on each flap
+  box(0, PLAY, W, H - PLAY, "#0b0d28");
+  if (trace.length > 1) {
+    let min = Math.min(...trace.map(p => p.g)), max = Math.max(...trace.map(p => p.g));
+    const span = Math.max(max - min, max * 0.12);
+    const py = g => H - 8 - (g - min) / span * (H - PLAY - 16);
+    cx.strokeStyle = "#8ff0e0"; cx.lineWidth = 1.5; cx.beginPath();
+    trace.forEach((p, i) => cx.lineTo(i * W / 159, py(p.g)));
+    cx.stroke();
+    trace.forEach((p, i) => { if (p.hit) dot(i * W / 159, py(p.g), 3.5, "#d6a84f"); });
+  }
+
+  text(score, 60, 44);
+  if (state === "ready") {
+    text("Flappy Thetan", 150, 38);
+    text("Squeeze the cans to rise", 350, 20);
+    text("Space or tap also works", 376, 14, "#aab0e8");
+  }
+  if (state === "over") {
+    text("You fell", 230, 34);
+    text("Best " + best, 266, 20);
+    text("Squeeze to try again", 300, 16, "#aab0e8");
+  }
+  if (lost) text(!contact && performance.now() - lastRx < 2000 ? "Hold the cans" : "Waiting for the meter", 100, 18, "#d6a84f");
+}
+
+let prev = 0;
+function loop(t) {
+  const dt = Math.min((t - prev) / 1000, 0.033);
+  prev = t;
+  const lost = !contact || performance.now() - lastRx > 2000;
+  // pause when the signal drops, unless playing by keyboard or touch
+  if (state === "play" && (!lost || keys)) step(dt);
+  draw(t, lost);
+  requestAnimationFrame(loop);
+}
+reset();
+connect();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
