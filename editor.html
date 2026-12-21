@@ -128,7 +128,8 @@
     }
 
     .sess {
-      padding: 7px 10px;
+      position: relative;
+      padding: 7px 34px 7px 10px;
       border-bottom: 1px solid #222;
       border-left: 3px solid transparent;
       cursor: pointer;
@@ -148,6 +149,24 @@
       font-size: 10px;
       color: #777;
       margin-top: 2px;
+    }
+
+    .sess .del {
+      position: absolute;
+      top: 50%;
+      right: 6px;
+      transform: translateY(-50%);
+      background: none;
+      border: 1px solid transparent;
+      color: #777;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .sess .del:hover,
+    .sess .del:focus-visible {
+      color: #f66;
+      border-color: #f66;
     }
 
     #session-list .none {
@@ -535,7 +554,12 @@
         const nm = document.createElement('div'); nm.textContent = prettyName(s.name);
         const meta = document.createElement('div'); meta.className = 'meta';
         meta.textContent = fmtSize(s.size) + (/\.(gz|xz)$/.test(s.name) ? ' · ' + s.name.split('.').pop() : '');
-        el.append(nm, meta);
+        const del = document.createElement('button');
+        del.className = 'del'; del.textContent = '🗑';
+        del.title = 'Delete from the Pi';
+        del.setAttribute('aria-label', 'Delete ' + prettyName(s.name) + ' from the Pi');
+        del.onclick = e => { e.stopPropagation(); deleteRemote(s); };   // don't also open the session
+        el.append(nm, meta, del);
         el.onclick = () => openRemote(s.name);
         sessionList.appendChild(el);
       }
@@ -559,6 +583,16 @@
         await loadSession(await res.blob(), name, name);
       } catch (err) { alert(`Could not open ${name} from the Pi: ${err.message}`); }
       renderSessionList();
+    }
+
+    async function deleteRemote(s) {
+      if (!confirm(`Permanently delete ${prettyName(s.name)} (${fmtSize(s.size)}) from the Pi?\n\n${s.name}`)) return;
+      try {
+        const res = await fetch('/sessions/' + encodeURIComponent(s.name), { method: 'DELETE' });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status + ' ' + res.statusText);
+        if (currentRemote === s.name) currentRemote = null;   // stays on screen, so it can still be downloaded
+      } catch (err) { alert(`Could not delete ${s.name}: ${err.message}`); }
+      await refreshSessions();
     }
 
     function toggleSidebar() { sidebar.hidden = !sidebar.hidden; if (frames.length) render(); }

@@ -9,7 +9,11 @@ An electropsychometer measures skin resistance (electricity flow), and consists 
 2. a pair of electrodes
 3. a readout (meter)
 
-Skin resistance was discovered by several physicians independently, starting in the late 19th century. The electrpsychometer was probably<a href="#notes">*</a> invented by chiropractor and engineer [Volney Mathison](https://en.wikipedia.org/wiki/Volney_Mathison) (1897-1965). It is most known for its role in auditing, the core and main practice of scientology - both created by Mathison's much-better-known colleague and onetime collaborator, L. Ron Hubbard.
+Skin resistance, also called electrodermal activity (EDA), was discovered by several physicians independently starting in the late 19th century. The electropsychometer was probably<a href="#notes">*</a> invented by chiropractor and engineer [Volney Mathison](https://en.wikipedia.org/wiki/Volney_Mathison) (1897-1965). However, it is most known for its role in auditing, the core and main practice of scientology - both created by Mathison's much-better-known colleague and onetime collaborator, author L. Ron Hubbard.
+
+A link between skin resistance and thought/stress/arousal was proposed almost as soon as it was discovered. As a result, EDA has acquired a social context very differenct from its nominal purpose. This context is supported by much anecdotal evidence, hype and money, but rather little hard evidence; so, even though skin conductance/resistance is very real and *not* quackery/pseudoscience, in its current form/use it's been compared to a high-tech Ouija board.
+
+E-meters have historically been rather expensvie and hard to find. My hope is that making a low-cost open-source e-meter available will help us get closer to the truth of what this signal really means.
 
 ## Hardware
 

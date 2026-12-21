@@ -16,8 +16,10 @@ GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and a
 GET  /editor        the session editor (editor.html next to this script)
 GET  /sessions      JSON list of the saved sessions in <outdir> (finished .srt / .srt.gz / .srt.xz)
 GET  /sessions/X    one saved session, streamed as bytes (an .xz is decompressed on the way out).
-                    Read-only: the browser never writes to <outdir>, only the recorder does.
+                    The browser never writes to <outdir>; only the recorder does.
                     These routes send no CORS headers and refuse a public-name Host header.
+DELETE /sessions/X  permanently delete one saved session. Same-origin only. A recording in
+                    progress (.raw.csv) can't be deleted: stop it first.
 GET  /stream        Server-Sent Events. Default events are samples:
                         {"t": secs since start, "v": volts, "g": uS or null, "s": phasic state,
                          "ts": tonic state, "tr": trend in %/min or null,
@@ -388,7 +390,7 @@ def announce(state):
         send_all(rec_msg(state))
 
 
-# ---- saved sessions: list and read them (the editor's sidebar). Read-only. -------------
+# ---- saved sessions: list and read them (the editor's sidebar). -------------
 SESSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.srt(?:\.gz|\.xz)?")
 CHUNK = 64 * 1024
 
@@ -666,6 +668,29 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             except (OSError, lzma.LZMAError):          # file changed mid-send: the short body tells the client
                 self.close_connection = True
+
+    def do_DELETE(self):
+        """DELETE /sessions/X: remove one finished session. No CORS headers, so other sites can't."""
+        path = urllib.parse.unquote(self.path.split("?", 1)[0])
+        if not path.startswith("/sessions/"):
+            self.send_error(404)
+            return
+        if not self.same_origin():
+            self.reply_json(403, {"error": "refused: not same-origin"})
+            return
+        name = path[len("/sessions/"):]
+        full = session_path(name)                      # plain session filenames inside outdir only
+        if not full or not os.path.isfile(full):
+            self.reply_json(404, {"error": "no such session"})
+            return
+        try:
+            os.remove(full)
+            sync_dir(os.path.dirname(full))            # so a power cut can't bring it back
+        except OSError as e:
+            self.reply_json(500, {"error": f"could not delete {name}: {e}"})
+            return
+        print(f"deleted {full}")
+        self.reply_json(200, {"deleted": name})
 
     def vintage_file(self, rel):
         """Serve rel from inside vintage/ and nowhere else (.. and symlinks out are refused)."""
