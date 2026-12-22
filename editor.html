@@ -60,11 +60,63 @@
       color: #888;
     }
 
-    #time-display {
+    #toolbar { flex-wrap: wrap; }
+
+    /* mini meter: plays back what the meter showed at the playhead */
+    #mini {
       margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #mini-play {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+
+    #time-display {
       font-size: 12px;
       color: #888;
+      text-align: center;
     }
+
+    #mini-meter { display: block; }
+
+    .mk {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 10px;
+      color: #888;
+    }
+
+    .mk input[type=text] {
+      width: 5.6em;
+      background: #1a1a1a;
+      border: 1px solid #444;
+      color: #ddd;
+      font-family: monospace;
+      font-size: 11px;
+      text-align: center;
+      padding: 1px 2px;
+    }
+
+    .mk input[readonly] { color: #888; border-color: #333; }
+
+    .mk label { display: flex; align-items: center; gap: 3px; cursor: pointer; }
+
+    .knob {
+      cursor: ns-resize;
+      touch-action: none;
+      outline: none;
+    }
+
+    .knob:focus-visible circle { stroke: #aaa; }
+    .knob.off { opacity: .4; cursor: default; }
 
     /* workspace: three stacked lanes sharing one time axis */
     #main {
@@ -354,7 +406,25 @@
     <span id="sel-info"></span>
     <label id="gz-label" title="gzip the saved file (.srt.gz)"><input type="checkbox" id="gz-check"> gzip</label>
     <label id="abs-label"><input type="checkbox" id="abs-check"> absolute scale</label>
-    <div id="time-display">—</div>
+    <div id="mini">
+      <div id="mini-play">
+        <button id="play-btn" disabled title="Play / pause (Space). While paused, the meter follows the mouse.">▶ play</button>
+        <div id="time-display">—</div>
+      </div>
+      <svg id="mini-meter" viewBox="30 8 262 160" width="131" height="80"></svg>
+      <div class="mk">
+        <span>tone arm hub</span>
+        <svg class="knob" id="ta-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="tone arm"></svg>
+        <input type="text" id="ta-in" spellcheck="false" aria-label="tone arm in hub">
+        <label title="Tone arm follows the average of the last 10 seconds of reading"><input type="checkbox" id="auto-ta"> auto TA</label>
+      </div>
+      <div class="mk">
+        <span>sensitivity</span>
+        <svg class="knob" id="sens-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="sensitivity"></svg>
+        <input type="text" id="sens-in" spellcheck="false" aria-label="sensitivity">
+        <label title="Needle physics: the needle has weight, overshoots and bounces off the pegs"><input type="checkbox" id="mini-phys"> physics</label>
+      </div>
+    </div>
   </div>
 
   <div id="main">
@@ -511,6 +581,7 @@
       saveBtn.disabled = false;
       sel = null; undoStack = []; redoStack = [];
       currentRemote = remoteName || null; dirty = false;
+      miniReset();
       updateButtons();
       render();
       return true;
@@ -737,6 +808,270 @@
       updateTip();
     }
 
+    // --- mini meter + playback ---
+    // The same dial as the live meter (index.html): needle = (reading - tone arm) * sensitivity,
+    // full scale = +-1, and conductance up swings the needle right. The tone arm and sensitivity
+    // here are yours to set, since the recording doesn't store them; sensitivity is on the same log
+    // scale as the live knob (1 = +-32% of the tone arm, 8 = +-4%, 64 = +-0.5%).
+    const NEEDLE_HALF_DEG = 60, SET_LO = 1 / 3, SET_HI = 2 / 3;
+    const SENS_MIN = 0.5, SENS_MAX = 64, SENS_FULL = 32;
+    const SMOOTH_TAU_MS = 150;          // needle smoothing, as on the live meter
+    const AUTO_TA_WINDOW_S = 10;        // auto TA: the tone arm follows the mean of this much lookbehind
+    const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+    const stored = (k, d) => { try { return localStorage[k] ?? d; } catch (e) { return d; } };
+    const storeSet = (k, v) => { try { localStorage[k] = v; } catch (e) { } };
+
+    // The Hubbard (hub), as on the live meter: hub = 0.941 + 5.559 * R / (R + 21250), R in ohms.
+    // A higher hub is a higher resistance, i.e. a LOWER conductance. The printed dial runs 1 to 6.
+    const HUB_0 = 0.941, HUB_SPAN = 5.559, HUB_R = 21250, HUB_LO = 1, HUB_HI = 6;
+    const hubOf = g => { if (!(g > 0)) return HUB_0 + HUB_SPAN; const R = 1e6 / g; return HUB_0 + HUB_SPAN * R / (R + HUB_R); };
+    const hubRawToG = h => 1e6 / (HUB_R * (h - HUB_0) / (HUB_0 + HUB_SPAN - h));
+    const hubToG = h => hubRawToG(clampN(h, HUB_LO, HUB_HI));
+    // keep a manual step from carrying the tone arm further off the dial than it already is
+    const hubLimit = g => {
+      const h0 = hubOf(ta), h = hubOf(g), lo = Math.min(HUB_LO, h0), hi = Math.max(HUB_HI, h0);
+      return h < lo || h > hi ? hubRawToG(clampN(h, lo, hi)) : g;
+    };
+
+    let ta = null;                      // tone arm, in uS internally (null until a session is open)
+    let gain = 1;                       // display gain, read from the session's params header
+    let sens = (() => {                 // starts from the live meter's setting if this browser has one
+      const v = parseFloat(stored('editorSens', stored('sensLog', '8')));
+      return v > 0 ? clampN(v, SENS_MIN, SENS_MAX) : 8;
+    })();
+    let playing = false, playThen = 0;
+
+    // needle physics, ported from the live meter: a damped spring on a 270-degree scale, stepped at a
+    // fixed 60 Hz, with a kick when the target moves and a bounce off each peg
+    const SPAN = 270, SPRING = 13 / 400, DAMPING = 37 / 40, BOUNCE = 2 / 3, STEP = 1000 / 60;
+    let physOn = stored('editorPhysics', stored('physics', 'off')) === 'on';
+    const arm = { pos: 0, vel: 0, target: 0 };
+    let lastMs = null, needleShown = false;     // lastMs: where the meter was last read; null = settle, don't kick
+
+    const miniSvg = $('mini-meter'), playBtn = $('play-btn'), autoTa = $('auto-ta');
+    const taKnob = $('ta-knob'), sensKnob = $('sens-knob'), taIn = $('ta-in'), sensIn = $('sens-in');
+    autoTa.checked = stored('editorAutoTa', 'off') === 'on';
+    const physBox = $('mini-phys');
+    physBox.checked = physOn;
+
+    (function buildFace() {             // the RISE / SET / FALL face from index.html, same geometry
+      const deg = f => (2 * f - 1) * NEEDLE_HALF_DEG;
+      const at = (r, f) => {
+        const rad = deg(f) * Math.PI / 180;
+        return [(161 + r * Math.sin(rad)).toFixed(2), (160 - r * Math.cos(rad)).toFixed(2)];
+      };
+      const P = (r, f) => at(r, f).join(' ');
+      const arc = (r, a, b) => `M${P(r, a)}A${r} ${r} 0 0 1 ${P(r, b)}`;
+      const stroke = d => `<path d="${d}" fill="none" stroke="#888" stroke-width="1.5"/>`;
+      let s = stroke(arc(128, 0, 1)) + stroke(arc(136, 0, 1)) +
+        `<path d="${arc(136, SET_LO, SET_HI)}L${P(128, SET_HI)}A128 128 0 0 0 ${P(128, SET_LO)}Z" fill="#888"/>`;
+      for (const f of [0, SET_LO, SET_HI, 1]) s += `<path d="M${P(122, f)}L${P(142, f)}" stroke="#bbb" stroke-width="2"/>`;
+      s += '<line id="mini-needle" x1="161" y1="160" x2="161" y2="36" stroke="red" stroke-width="3" stroke-linecap="round"/>' +
+        '<circle cx="161" cy="160" r="6" fill="#ccc"/>' +
+        '<text id="mini-open" x="161" y="112" text-anchor="middle" font-size="24" fill="#777" letter-spacing="3" visibility="hidden">OPEN</text>';
+      miniSvg.innerHTML = s;
+    })();
+    const miniNeedle = $('mini-needle'), miniOpen = $('mini-open');
+
+    // the smoothed reading at time ms: an exponentially weighted mean of the cues just before it
+    function miniValueAt(ms) {
+      let j = lowerBound(ms);
+      if (j === frames.length || frames[j].t_ms > ms) j--;
+      if (j < 0) j = 0;
+      if (frames[j].us === null) return null;                     // OPEN: no contact
+      let num = 0, den = 0;
+      for (let k = j; k >= 0 && ms - frames[k].t_ms <= 5 * SMOOTH_TAU_MS; k--) {
+        if (frames[k].us === null) continue;
+        const w = Math.exp(-Math.max(ms - frames[k].t_ms, 0) / SMOOTH_TAU_MS);
+        num += w * frames[k].us; den += w;
+      }
+      return num / den;
+    }
+
+    // auto TA: mean reading over the AUTO_TA_WINDOW_S before ms (prefix sums, rebuilt when frames change)
+    let prefFor = null, prefS = null, prefN = null;
+    function meanBefore(ms) {
+      if (prefFor !== frames) {
+        prefS = new Float64Array(frames.length + 1); prefN = new Int32Array(frames.length + 1);
+        frames.forEach((f, i) => {
+          prefS[i + 1] = prefS[i] + (f.us ?? 0);
+          prefN[i + 1] = prefN[i] + (f.us === null ? 0 : 1);
+        });
+        prefFor = frames;
+      }
+      let hi = lowerBound(ms);
+      while (hi < frames.length && frames[hi].t_ms <= ms) hi++;
+      const lo = lowerBound(ms - AUTO_TA_WINDOW_S * 1000);
+      const n = prefN[hi] - prefN[lo];
+      return n > 0 ? (prefS[hi] - prefS[lo]) / n : null;
+    }
+
+    // dial position, -1 .. 1: (reading - TA) / (half the dial in uS), half the dial = SENS_FULL/(sens*gain) % of TA
+    const miniPos = us => clampN((us - ta) / (ta * SENS_FULL / (sens * gain) / 100), -1, 1);
+
+    function showKnobs() {
+      const knob = (el, deg) => {
+        el.innerHTML = '<circle r="15" fill="#222" stroke="#555" stroke-width="1.5"/>' +
+          `<line x1="0" y1="-4" x2="0" y2="-13" stroke="#ddd" stroke-width="2.5" stroke-linecap="round" transform="rotate(${deg.toFixed(1)})"/>`;
+      };
+      if (ta !== null) {
+        knob(taKnob, -(Math.log(ta) / Math.log(1.0075) * 6) % 360);           // 6 degrees a 0.75% step; clockwise = hub up
+        if (document.activeElement !== taIn) taIn.value = hubOf(ta).toFixed(3);
+      } else { knob(taKnob, 0); taIn.value = ''; }
+      knob(sensKnob, (Math.log2(sens) - Math.log2(SENS_MIN)) / (Math.log2(SENS_MAX) - Math.log2(SENS_MIN)) * 270 - 135);
+      if (document.activeElement !== sensIn) sensIn.value = +sens.toFixed(2);
+      taKnob.classList.toggle('off', autoTa.checked);
+      taKnob.setAttribute('aria-disabled', autoTa.checked);
+      taIn.readOnly = autoTa.checked;
+    }
+
+    const showNeedleDeg = deg => miniNeedle.setAttribute('transform', `rotate(${deg} 161 160)`);
+
+    let physRunning = false, physThen = 0, owed = 0;
+    function physTick(now) {
+      if (!physOn) { physRunning = false; return; }
+      owed = Math.min(owed + Math.max(now - physThen, 0), 250);
+      physThen = now;
+      for (; owed >= STEP; owed -= STEP) {
+        arm.vel = (arm.vel + (arm.target - arm.pos) * SPRING) * DAMPING;
+        arm.pos += arm.vel;
+        if (arm.pos < 0) { arm.pos = 0; arm.vel = Math.abs(arm.vel) * BOUNCE; }                 // left peg
+        else if (arm.pos > SPAN) { arm.pos = SPAN; arm.vel = -Math.abs(arm.vel) * BOUNCE; }     // right peg
+      }
+      if (needleShown) showNeedleDeg((arm.pos / SPAN * 2 - 1) * NEEDLE_HALF_DEG);
+      requestAnimationFrame(physTick);
+    }
+    function startPhys() {
+      if (!physOn || physRunning) return;
+      physRunning = true; physThen = performance.now(); owed = 0;
+      requestAnimationFrame(physTick);
+    }
+    physBox.addEventListener('change', () => {
+      physOn = physBox.checked; storeSet('editorPhysics', physOn ? 'on' : 'off');
+      lastMs = null;                                                // start from where the needle is
+      updateMini(); startPhys();
+    });
+
+    function updateMini() {
+      playBtn.disabled = !frames.length;
+      if (!frames.length || ta === null) {
+        miniNeedle.setAttribute('visibility', 'hidden'); miniOpen.setAttribute('visibility', 'hidden');
+        needleShown = false; lastMs = null;
+        showKnobs();
+        return;
+      }
+      const ms = clampT(cursorMs);
+      if (autoTa.checked) { const m = meanBefore(ms); if (m !== null) ta = m; }   // in an OPEN stretch it just holds
+      const us = miniValueAt(ms);
+      miniOpen.setAttribute('visibility', us === null ? 'visible' : 'hidden');
+      miniNeedle.setAttribute('visibility', us === null ? 'hidden' : 'visible');
+      needleShown = us !== null;
+      if (us === null) lastMs = null;
+      else {
+        const pos = miniPos(us);
+        if (!physOn) showNeedleDeg(pos * NEEDLE_HALF_DEG);
+        else {
+          const next = (pos + 1) / 2 * SPAN;
+          if (lastMs === null || Math.abs(ms - lastMs) > 1000 || document.hidden) {   // a jump: go straight there
+            arm.pos = arm.target = next; arm.vel = 0;
+            showNeedleDeg(pos * NEEDLE_HALF_DEG);
+          } else if (next !== arm.target) {                                           // a move: give it a kick
+            arm.target = next;
+            const d = next - arm.pos;
+            arm.vel += d * 0.125 * Math.min(Math.abs(d) * 0.0125, 2);
+          }
+        }
+        lastMs = ms;
+      }
+      showKnobs();
+    }
+
+    function setTa(g) { if (autoTa.checked || !(g > 0) || ta === null) return; ta = hubLimit(g); updateMini(); }
+    function setSens(x) { if (!(x > 0)) return; sens = clampN(x, SENS_MIN, SENS_MAX); storeSet('editorSens', sens); updateMini(); }
+
+    // a knob: drag up/down (4 px a step), wheel, or arrow keys. Shift = fast. Values change by a factor per step.
+    function wireKnob(el, get, set, perStep, perStepFast, perNotch, perNotchFast, locked) {
+      let drag = null;
+      el.addEventListener('pointerdown', e => {
+        if (locked() || get() === null) return;
+        el.setPointerCapture(e.pointerId); el.focus(); e.preventDefault();
+        drag = { y: e.clientY, start: get() };
+      });
+      el.addEventListener('pointermove', e => {
+        if (drag) set(drag.start * (e.shiftKey ? perStepFast : perStep) ** ((drag.y - e.clientY) / 4));
+      });
+      for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { drag = null; });
+      el.addEventListener('wheel', e => {
+        e.preventDefault();
+        if (locked() || get() === null) return;
+        set(get() * (e.shiftKey ? perNotchFast : perNotch) ** (e.deltaY < 0 ? 1 : -1));
+      }, { passive: false });
+      el.addEventListener('keydown', e => {
+        const dir = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+        if (!dir || locked() || get() === null) return;
+        e.preventDefault();
+        set(get() * (e.shiftKey ? perStepFast : perStep) ** dir);
+      });
+    }
+    // up means up in hub, which is lower conductance, so the knob scales the uS value by the inverse
+    wireKnob(taKnob, () => ta, setTa, 1 / 1.0075, 1 / 1.06, 1 / 1.03, 1 / 1.15, () => autoTa.checked);
+    wireKnob(sensKnob, () => sens, setSens, 2 ** (1 / 8), 2 ** (1 / 2), 2 ** (1 / 4), 2 ** (1 / 2), () => false);
+    taIn.addEventListener('change', () => { const h = parseFloat(taIn.value); if (h > 0) setTa(hubToG(h)); showKnobs(); });
+    sensIn.addEventListener('change', () => { setSens(parseFloat(sensIn.value)); showKnobs(); });
+    autoTa.addEventListener('change', () => { storeSet('editorAutoTa', autoTa.checked ? 'on' : 'off'); updateMini(); });
+
+    startPhys();
+
+    // a new session: TA starts at its first reading (as the live meter does); gain comes from the params header
+    function miniReset() {
+      setPlaying(false);
+      const first = frames.find(f => f.us !== null);
+      ta = first ? first.us : null;
+      const m = header.join('\n').match(/^gain\s*=\s*([0-9.eE+-]+)/m);
+      gain = m && parseFloat(m[1]) > 0 ? parseFloat(m[1]) : 1;
+      lastMs = null;
+      // what the file says about its own rate, for the tooltip on the timestamp
+      const gaps = [];
+      for (let i = 1; i < frames.length; i++) gaps.push(frames[i].t_ms - frames[i - 1].t_ms);
+      gaps.sort((a, b) => a - b);
+      const med = gaps.length ? gaps[gaps.length >> 1] : 0;
+      const hdr = k => { const r = header.join('\n').match(new RegExp('^' + k + '\\s*=\\s*([0-9.]+)', 'm')); return r ? r[1] : '?'; };
+      timeDisplay.title = `Plays at real time (1x). This file: a cue every ${med} ms (about ${med ? (1000 / med).toFixed(1) : '?'} per second); ` +
+        `header says hz = ${hdr('hz')}, sps = ${hdr('sps')}.`;
+    }
+
+    // playback: the playhead runs at real time from where it is; while it runs the mouse doesn't scrub
+    function setPlaying(on) {
+      if (on && !frames.length) return;
+      playing = on;
+      playBtn.textContent = on ? '❚❚ pause' : '▶ play';
+      if (!on) return;
+      if (cursorMs >= frames[frames.length - 1].t_ms - 50 || cursorMs < frames[0].t_ms) cursorMs = frames[0].t_ms;
+      playThen = performance.now();
+      requestAnimationFrame(playTick);
+    }
+    function playTick(now) {
+      if (!playing) return;
+      if (!frames.length) { setPlaying(false); return; }
+      cursorMs += now - playThen; playThen = now;
+      const end = frames[frames.length - 1].t_ms;
+      if (cursorMs >= end) { cursorMs = end; setPlaying(false); }
+      if (cursorMs > viewEnd || cursorMs < viewStart) {              // page along when it leaves the view
+        const span = viewEnd - viewStart;
+        clampView(cursorMs - span * 0.05, span);
+        render();
+      } else updatePlayhead();
+      if (playing) requestAnimationFrame(playTick);
+    }
+    playBtn.addEventListener('click', () => { setPlaying(!playing); playBtn.blur(); });
+    window.addEventListener('keydown', e => {
+      if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      e.preventDefault();                                           // also stops a focused button re-clicking
+      if (!e.repeat) setPlaying(!playing);
+    });
+    window.addEventListener('keyup', e => { if (e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault(); });
+
     function updatePlayhead() {
       const W = workspace.clientWidth;
       const x = msToX(cursorMs, W);
@@ -747,11 +1082,12 @@
         playhead.style.display = 'none';
       }
       timeDisplay.textContent = frames.length ? msToTc(cursorMs) : '—';
+      updateMini();
     }
 
     // --- cursor ---
     workspace.addEventListener('mousemove', e => {
-      if (!frames.length || panStart) return;
+      if (!frames.length || panStart || playing) return;
       cursorMs = xToMs(laneX(e), workspace.clientWidth);
       updatePlayhead();
     });
