@@ -63,14 +63,56 @@
     #toolbar { flex-wrap: wrap; }
 
     /* mini meter: plays back what the meter showed at the playhead */
-    #mini {
-      margin-left: auto;
+    /* the meter lives in a floating panel that rests in a corner of the workspace */
+    #meter-panel {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 20;
+      background: #181818;
+      border: 1px solid #444;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .6);
+      user-select: none;
+    }
+
+    #meter-panel[hidden] { display: none; }
+
+    #meter-grip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1px 3px 1px 8px;
+      font-size: 10px;
+      color: #666;
+      border-bottom: 1px solid #333;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #meter-grip.drag { cursor: grabbing; }
+
+    #meter-x {
+      background: none;
+      border: none;
+      color: #888;
+      font-family: monospace;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 5px;
+      cursor: pointer;
+    }
+
+    #meter-x:hover { color: #f66; }
+
+    #meter-body {
       display: flex;
       align-items: center;
       gap: 12px;
+      padding: 8px 10px;
     }
 
     #mini-play {
+      margin-left: auto;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -406,24 +448,9 @@
     <span id="sel-info"></span>
     <label id="gz-label" title="gzip the saved file (.srt.gz)"><input type="checkbox" id="gz-check"> gzip</label>
     <label id="abs-label"><input type="checkbox" id="abs-check"> absolute scale</label>
-    <div id="mini">
-      <div id="mini-play">
-        <button id="play-btn" disabled title="Play / pause (Space). While paused, the meter follows the mouse.">▶ play</button>
-        <div id="time-display">—</div>
-      </div>
-      <svg id="mini-meter" viewBox="30 8 262 160" width="131" height="80"></svg>
-      <div class="mk">
-        <span>tone arm hub</span>
-        <svg class="knob" id="ta-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="tone arm"></svg>
-        <input type="text" id="ta-in" spellcheck="false" aria-label="tone arm in hub">
-        <label title="Tone arm follows the average of the last 10 seconds of reading"><input type="checkbox" id="auto-ta"> auto TA</label>
-      </div>
-      <div class="mk">
-        <span>sensitivity</span>
-        <svg class="knob" id="sens-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="sensitivity"></svg>
-        <input type="text" id="sens-in" spellcheck="false" aria-label="sensitivity">
-        <label title="Needle physics: the needle has weight, overshoots and bounces off the pegs"><input type="checkbox" id="mini-phys"> physics</label>
-      </div>
+    <div id="mini-play">
+      <button id="play-btn" disabled title="Play / pause (Space). While paused, the meter follows the mouse. Playing also reopens the meter panel.">▶ play</button>
+      <div id="time-display">—</div>
     </div>
   </div>
 
@@ -445,6 +472,25 @@
     <div id="sel-tint"></div>
     <div id="playhead"></div>
   </div>
+  </div>
+
+  <div id="meter-panel">
+    <div id="meter-grip"><span>meter · drag to move</span><button id="meter-x" title="Collapse (press play to bring it back)" aria-label="collapse the meter">×</button></div>
+    <div id="meter-body">
+      <svg id="mini-meter" viewBox="30 8 262 160" width="131" height="80"></svg>
+      <div class="mk">
+        <span>tone arm hub</span>
+        <svg class="knob" id="ta-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="tone arm"></svg>
+        <input type="text" id="ta-in" spellcheck="false" aria-label="tone arm in hub">
+        <label title="Tone arm follows the average of the last 10 seconds of reading"><input type="checkbox" id="auto-ta"> auto TA</label>
+      </div>
+      <div class="mk">
+        <span>sensitivity</span>
+        <svg class="knob" id="sens-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="sensitivity"></svg>
+        <input type="text" id="sens-in" spellcheck="false" aria-label="sensitivity">
+        <label title="Needle physics: the needle has weight, overshoots and bounces off the pegs"><input type="checkbox" id="mini-phys"> physics</label>
+      </div>
+    </div>
   </div>
 
   <div id="tip"></div>
@@ -1022,6 +1068,55 @@
 
     startPhys();
 
+    // the floating panel: drag it by the grip and it settles into the nearest corner of the workspace;
+    // x collapses it, and playing brings it back
+    const panel = $('meter-panel'), grip = $('meter-grip'), PANEL_GAP = 8;
+    let corner = stored('editorMeterCorner', 'tr');                 // tl | tr | bl | br
+    if (!['tl', 'tr', 'bl', 'br'].includes(corner)) corner = 'tr';
+    panel.hidden = stored('editorMeterHidden', 'no') === 'yes';
+    let panelDrag = null;
+    function cornerXY(c) {
+      const r = workspace.getBoundingClientRect();
+      return [c[1] === 'l' ? r.left + PANEL_GAP : r.right - panel.offsetWidth - PANEL_GAP,
+              c[0] === 't' ? r.top + PANEL_GAP : r.bottom - panel.offsetHeight - PANEL_GAP];
+    }
+    function placePanel(animate) {
+      if (panel.hidden) return;
+      panel.style.transition = animate ? 'left .18s ease, top .18s ease' : 'none';
+      const [x, y] = cornerXY(corner);
+      panel.style.left = x + 'px'; panel.style.top = y + 'px';
+    }
+    function showPanel() {
+      if (!panel.hidden) return;
+      panel.hidden = false; storeSet('editorMeterHidden', 'no'); placePanel(false);
+    }
+    $('meter-x').addEventListener('click', () => { panel.hidden = true; storeSet('editorMeterHidden', 'yes'); });
+    grip.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      grip.setPointerCapture(e.pointerId);
+      const r = panel.getBoundingClientRect();
+      panelDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      panel.style.transition = 'none'; grip.classList.add('drag');
+    });
+    grip.addEventListener('pointermove', e => {
+      if (!panelDrag) return;
+      const wr = workspace.getBoundingClientRect();                  // stays inside the workspace, below the toolbar
+      panel.style.left = clampN(e.clientX - panelDrag.dx, wr.left, Math.max(wr.left, wr.right - panel.offsetWidth)) + 'px';
+      panel.style.top = clampN(e.clientY - panelDrag.dy, wr.top, Math.max(wr.top, wr.bottom - panel.offsetHeight)) + 'px';
+    });
+    for (const t of ['pointerup', 'pointercancel']) grip.addEventListener(t, () => {
+      if (!panelDrag) return;
+      panelDrag = null; grip.classList.remove('drag');
+      const r = panel.getBoundingClientRect(), wr = workspace.getBoundingClientRect();
+      corner = (r.top + r.height / 2 < (wr.top + wr.bottom) / 2 ? 't' : 'b') +
+               (r.left + r.width / 2 < (wr.left + wr.right) / 2 ? 'l' : 'r');
+      storeSet('editorMeterCorner', corner);
+      placePanel(true);
+    });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (!panelDrag) placePanel(false); }).observe(workspace);
+    window.addEventListener('resize', () => { if (!panelDrag) placePanel(false); });
+    requestAnimationFrame(() => placePanel(false));
+
     // a new session: TA starts at its first reading (as the live meter does); gain comes from the params header
     function miniReset() {
       setPlaying(false);
@@ -1046,6 +1141,7 @@
       playing = on;
       playBtn.textContent = on ? '❚❚ pause' : '▶ play';
       if (!on) return;
+      showPanel();                                                  // playing brings the meter back
       if (cursorMs >= frames[frames.length - 1].t_ms - 50 || cursorMs < frames[0].t_ms) cursorMs = frames[0].t_ms;
       playThen = performance.now();
       requestAnimationFrame(playTick);
