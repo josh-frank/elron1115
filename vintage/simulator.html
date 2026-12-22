@@ -614,6 +614,7 @@
     //          "return" (the default) – the needle drifts back to the baseline over DRIFT_S;
     //          "stay" – wherever it got to becomes the new baseline (and the TA window shows it).
     //   fixed: SIZE doesn't scale it (CAL CHECK is the yardstick everything else is measured against).
+    //   linear: straight lines between keyframes instead of the half cosine (for reads traced frame by frame from video).
     const DRIFT_S = 2;                                               // how long a "return" takes to drift home
 
     // Falls: the needle drops `inches` to the right of where it was, then comes back. One shape for every size:
@@ -695,6 +696,19 @@
       "lfbd-1-2": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -0.5]] },
       "lfbd-1": { unit: "ta", after: "stay", fixed: true, keys: [[0, 0], [3, -1]] },
 
+      // Rocket read: a big fall in two stages, like a two-stage rocket. Traced from video (rocket_read.gif, 60 frames
+      // in 5 s, TA 2.5, SENS straight up, SIZE at its default): the needle's angle about its pivot frame by frame, in
+      // degrees of the 108° dial (1° = 0.0093), then fitted with straight lines (frames are only ~12 a second, so no
+      // easing). It creeps toward FALL for 1.4 s, then the first stage: a fast surge (0.37 of the dial by 2.1 s, the
+      // quickest part at 1.75–1.85 s), a short slow stretch, and the second stage: another surge to a peak of
+      // 0.56 at 3.1 s, held to 3.4 s. Then the needle starts home at about 5.7°/s (0.052 a second, close to the long
+      // falls' 5°/s). The clip ends at 4.9 s with the needle 0.47 out and still coming back, so everything after that is
+      // extrapolated at the same steady speed: it gets home at about 13.8 s. Peak 0.56 is past the ±0.5 pegs on a
+      // calibrated mkvii, so at SIZE 5 it bangs the right peg. The video needle started ~25° left of the dial's middle,
+      // so this is measured from where it started, not from the scale's centre. SIZE scales it (not fixed): unchecked.
+      "rocket-read": { linear: true, keys: [[0, 0], [1.42, 0.032], [1.58, 0.078], [1.75, 0.175], [1.83, 0.249], [2.08, 0.367],
+          [2.5, 0.432], [2.92, 0.537], [3.08, 0.559], [3.42, 0.559], [3.75, 0.526], [4.92, 0.468], [13.8, 0]] },
+
       // ── Written from descriptions only (no video): every number below is a guess to be fitted later ──
       // Tick: one small, quick flick toward FALL and straight back, like a clock tick. ~0.03 dial (a bit over 1/8"), 0.25 s.
       // SIZE scales it. Plays once.
@@ -737,7 +751,7 @@
       for (let i = 1; i < k.length; i++) {
         if (u > k[i][0]) continue;
         const [t0, p0] = k[i - 1], [t1, p1] = k[i], s = (u - t0) / (t1 - t0);
-        return p0 + (p1 - p0) * (1 - Math.cos(Math.PI * s)) / 2;
+        return p0 + (p1 - p0) * (read.linear ? s : (1 - Math.cos(Math.PI * s)) / 2);
       }
       return k[k.length - 1][1];
     }
@@ -746,7 +760,8 @@
     // home: the baseline TA ▲/▼ set (RESTART comes back here); ta: the baseline now (a "stay" read moves it)
     // play: { id, t0 } while a read is going; pos: where it has the needle, { dial, ta } from the baseline
     // drift: { dial, ta, t0 } – a "return" read that ended or was cut off, easing back to the baseline
-    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, shown: null, play: null, pos: { dial: 0, ta: 0 }, drift: null };
+    // last: the read key pressed most recently; repeat: SET/REPEAT is on, so a read that ends starts again until CLEAR
+    const sim = { home: TA_START, ta: TA_START, size: SIZE_START, frame: null, shown: null, play: null, pos: { dial: 0, ta: 0 }, drift: null, last: null, repeat: false };
     const T0 = performance.now();                                    // t counts from page load, like serve.py's now()
     const now = () => (performance.now() - T0) / 1000;
     const clampTa = x => +Math.min(TA_MAX, Math.max(TA_MIN, Math.round(x / TA_STEP) * TA_STEP)).toFixed(3);
@@ -788,7 +803,10 @@
         const read = READS[sim.play.id], u = t - sim.play.t0, k = read.keys;
         const x = at(read, u) * (read.fixed ? 1 : sim.size / SIZE_START);
         sim.pos = read.unit === "ta" ? { dial: 0, ta: x } : { dial: x, ta: 0 };
-        if (read.loop == null && u >= k[k.length - 1][0]) finish(t);
+        if (read.loop == null && u >= k[k.length - 1][0]) {
+          finish(t);
+          if (sim.repeat && READS[sim.last]) begin(sim.last, t);   // SET/REPEAT: go again
+        }
       }
       const d = drifting(t);
       sim.frame = { t: +t.toFixed(3), g: +gOf(sim.ta + sim.pos.ta + d.ta, sim.pos.dial + d.dial).toFixed(4) };
@@ -796,14 +814,15 @@
       const shown = taOfG(sim.frame.g).toFixed(2);
       if (shown !== sim.shown) { sim.shown = shown; lcd("lcd-read", shown); }
     }
+    function begin(id, t) { sim.play = { id, t0: t }; lit(id); }
     function play(id) {
       const read = READS[id];
       if (!read) return;                                             // not written yet
+      sim.last = id;
       const t = now(), again = sim.play && sim.play.id === id;
       if (sim.play) finish(t);
       if (again && read.loop != null) { tick(); return; }
-      sim.play = { id, t0: t };
-      lit(id);
+      begin(id, t);
       tick();
     }
     readKeys.forEach(k => {
@@ -856,10 +875,26 @@
       key.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } });
     }
 
+    // SET/REPEAT repeats the last read key pressed: it stays on (lit) and each time that read ends it starts again.
+    // CLEAR turns it off and stops any read in progress (a stopped read drifts home like any other).
+    const repeatKey = document.querySelector('[data-ctl="set-repeat"]');
+    const setRepeat = on => { sim.repeat = on; repeatKey.setAttribute("aria-pressed", String(on)); };
+    repeatKey.setAttribute("aria-pressed", "false");
+    repeatKey.addEventListener("click", () => {
+      if (!READS[sim.last]) return;                                  // nothing pressed yet, nothing to repeat
+      setRepeat(true);
+      if (!sim.play) { play(sim.last); }                             // the read has run its course: go again now
+    });
+    document.querySelector('[data-ctl="clear"]').addEventListener("click", () => {
+      setRepeat(false);
+      if (sim.play) finish(now());
+      tick();
+    });
+
     // RESTART snaps straight back to the saved baseline, mid-read, mid-drift or after a blowdown
     document.querySelector('[data-ctl="restart"]').addEventListener("click", () => {
       sim.play = null; sim.drift = null; sim.pos = { dial: 0, ta: 0 };
-      sim.ta = sim.home;
+      sim.ta = sim.home; sim.repeat = false;
       document.querySelectorAll("[aria-pressed]").forEach(k => k.setAttribute("aria-pressed", "false"));
       tick();
     });
