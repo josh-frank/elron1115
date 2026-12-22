@@ -11,7 +11,7 @@ An electropsychometer measures skin resistance (electricity flow), and consists 
 
 Skin resistance, also called electrodermal activity (EDA), was discovered by several physicians independently starting in the late 19th century. The electropsychometer was probably<a href="#notes">*</a> invented by chiropractor and engineer [Volney Mathison](https://en.wikipedia.org/wiki/Volney_Mathison) (1897-1965). However, it is most known for its role in auditing, the core and main practice of scientology - both created by Mathison's much-better-known colleague and onetime collaborator, author L. Ron Hubbard.
 
-A link between skin resistance and thought/stress/arousal was proposed almost as soon as it was discovered. As a result, EDA has acquired a social context very differenct from its nominal purpose. This context is supported by much anecdotal evidence, hype and money, but rather little hard evidence; so, even though skin conductance/resistance is very real and *not* quackery/pseudoscience, in its current form/use it's been compared to a high-tech Ouija board.
+A link between skin resistance and thought/stress/arousal was proposed almost as soon as it was discovered. As a result, EDA has acquired a social context very different from its nominal purpose. This context is supported by much anecdotal evidence, hype and money, but rather little hard evidence; so, even though skin conductance/resistance is very real and *not* quackery/pseudoscience, in its current form/use it's been compared to a high-tech Ouija board.
 
 E-meters have historically been rather expensvie and hard to find. My hope is that making a low-cost open-source e-meter available will help us get closer to the truth of what this signal really means.
 
@@ -145,6 +145,8 @@ For those who don't practice scientology: electropsychometry is fascinating. It'
 **Not affiliated.** `elron1115` is maintained as an independent endeavor not affiliated with, endorsed by or sponsored by the Church of Scientology, the Religious Technology Center, or any of their affiliated organizations. The interface is inspired by a device called the electropsychometer, Hubbard Electrometer or e-meter. All names and marks referred to here belong to their respective owners; they are used for strictly descriptive purposes only, and not as a claim of any kind to any rights whatsoever.
 
 **Build and use at your own risk.** This software is for a hobbyist electronics project. Although the circuit is low-voltage, you are responsible for building it safely. ***Always run it from a battery or an isolated supply! Never attach electrodes to anything connected to mains power!***
+
+**No claims made.** `elron1115` measures electrodermal activity. Whether it measures thoughts, truth, deception, memories, emotional significance, agreement, or anything else at all is simply unknown. Claiming to know for sure that it measures those things would be a mistake or a lie.
 
 **No warranty.** This software is provided "as is", without any warranty of any kind.
 
