@@ -13,7 +13,7 @@ Skin resistance, also called electrodermal activity (EDA), was discovered by sev
 
 A link between skin resistance and thought/stress/arousal was proposed almost as soon as it was discovered. As a result, EDA has acquired a social context very different from its nominal purpose. This context is supported by much anecdotal evidence, hype and money, but rather little hard evidence; so, even though skin conductance/resistance is very real and *not* quackery/pseudoscience, in its current form/use it's been compared to a high-tech Ouija board.
 
-E-meters have historically been rather expensvie and hard to find. My hope is that making a low-cost open-source e-meter available will help us get closer to the truth of what this signal really means.
+E-meters were historically rather expensive and (before eBay) hard to find. My hope is that making a low-cost open-source e-meter available will help us get closer to the truth of what this signal really means.
 
 ## Hardware
 
