@@ -26,11 +26,11 @@ The meter uses a quad op-amp. The MC33174 works well. If it is not available the
 
 I shall detail the circuit in parts and explain each. Firstly the circuit requires a bias voltage. One of the op amps is used to provide this:
 
-<img src="./meter2_G47m.gif" height="369" width="436" align="top">
+<img src="./meter2.gif" height="369" width="436" align="top">
 
 R1 100K, R2 47K, VR1 100K preset
 
-<img src="./meter1_G47m.gif" height="370" width="474">
+<img src="./meter1.gif" height="370" width="474">
 
 This is main bridge circuit.
 
@@ -46,17 +46,17 @@ VR4 10k preset for adjusting TA 2.0
 
 C1 is .001uF for removing R.F.
 
-<img src="./meter3_G47m.gif" height="222" width="339">
+<img src="./meter3.gif" height="222" width="339">
 
 The output goes to this next stage which is the main amplifier controlled by the sensitivity pot:
 
 VR1 is a good quality 20k wirewound pot. R1,R2 = 1.5K
 
-<img src="./meter4_G47m.gif" height="221" width="371">
+<img src="./meter4.gif" height="221" width="371">
 
 This section gives additional gain so that the sensitivity pot range is spread more evenly. R1,R4 = 22k. R2 = 100k
 
-<img src="./meter5_G47m.gif" height="329" width="370">
+<img src="./meter5.gif" height="329" width="370">
 
 Finally an output buffer is used to prevent any back e.m.f. from the meter movement causing unwanted changes in the negative feedback path.
 
