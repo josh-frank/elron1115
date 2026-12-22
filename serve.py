@@ -14,6 +14,7 @@ GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on eve
 GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
                     vintage/NAME.html as /NAME
 GET  /editor        the session editor (editor.html next to this script)
+GET  /tuner         the profile tuner (tuner.html next to this script)
 GET  /sessions      JSON list of the saved sessions in <outdir> (finished .srt / .srt.gz / .srt.xz)
 GET  /sessions/X    one saved session, streamed as bytes (an .xz is decompressed on the way out).
                     The browser never writes to <outdir>; only the recorder does.
@@ -121,6 +122,7 @@ ACTIVE_PROFILE = profile_name(args.profile)            # short name if it lives 
 
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 EDITOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor.html")
+TUNER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tuner.html")
 VINTAGE_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage"))
 T0 = time.monotonic()
 
@@ -519,6 +521,8 @@ class Handler(BaseHTTPRequestHandler):
             self.gui(GUI_PATH)
         elif path == "/editor":
             self.gui(EDITOR_PATH)
+        elif path == "/tuner":
+            self.gui(TUNER_PATH)
         elif path == "/profiles":
             self.profiles_get()
         elif path == "/sessions" or path.startswith("/sessions/"):
@@ -823,6 +827,7 @@ srv.daemon_threads = True
 print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
 print(f"gui        -> http://{args.host}:{args.port}/")
 print(f"editor     -> http://{args.host}:{args.port}/editor")
+print(f"tuner      -> http://{args.host}:{args.port}/tuner")
 print(f"vintage    -> http://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
 print(f"rates: ADC {args.sps} SPS, {args.hz:g} frames/s")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
