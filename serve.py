@@ -124,6 +124,7 @@ GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"
 EDITOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor.html")
 TUNER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tuner.html")
 VINTAGE_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vintage"))
+GAMES_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "games"))
 T0 = time.monotonic()
 
 
@@ -529,6 +530,11 @@ class Handler(BaseHTTPRequestHandler):
             self.sessions_get(path)
         elif path in ("/vintage", "/vintage/"):
             self.vintage_index()
+        elif path in ("/games", "/games/"):
+            self.vintage_index(GAMES_DIR, "games", "/games/")
+        elif path.startswith("/games/"):
+            name = path[len("/games/"):]
+            self.vintage_file(name if "." in name else name + ".html", GAMES_DIR)   # /games/simon
         elif path.startswith("/vintage/"):
             self.vintage_file(path[len("/vintage/"):])
         elif path.count("/") == 1 and path.strip("/") and "." not in path:
@@ -696,25 +702,27 @@ class Handler(BaseHTTPRequestHandler):
         print(f"deleted {full}")
         self.reply_json(200, {"deleted": name})
 
-    def vintage_file(self, rel):
+    def vintage_file(self, rel, root=None):
+        root = root or VINTAGE_DIR
         """Serve rel from inside vintage/ and nowhere else (.. and symlinks out are refused)."""
-        full = os.path.realpath(os.path.join(VINTAGE_DIR, rel))
-        if os.path.commonpath([full, VINTAGE_DIR]) != VINTAGE_DIR or not os.path.isfile(full):
+        full = os.path.realpath(os.path.join(root, rel))
+        if os.path.commonpath([full, root]) != root or not os.path.isfile(full):
             self.send_error(404)
             return
         self.gui(full)
 
-    def vintage_index(self):
+    def vintage_index(self, root=None, title="vintage meters", prefix="/"):
+        root = root or VINTAGE_DIR
         try:
-            names = sorted(n for n in os.listdir(VINTAGE_DIR) if n.endswith(".html"))
+            names = sorted(n for n in os.listdir(root) if n.endswith(".html"))
         except OSError:
-            self.send_error(404, "no vintage/ directory next to serve.py")
+            self.send_error(404, f"no {os.path.basename(root)}/ directory next to serve.py")
             return
-        items = "".join(f'<li><a href="/{html.escape(urllib.parse.quote(n[:-5]))}">{html.escape(n[:-5])}</a></li>'
+        items = "".join(f'<li><a href="{prefix}{html.escape(urllib.parse.quote(n[:-5]))}">{html.escape(n[:-5])}</a></li>'
                         for n in names)
         data = ("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                "<title>vintage meters</title><style>body{font:20px Georgia,serif;background:#161616;color:#ddd;"
-                "padding:2em}a{color:#e8c872}</style><h1>vintage meters</h1><ul>" + items + "</ul>").encode()
+                "<title>" + title + "</title><style>body{font:20px Georgia,serif;background:#161616;color:#ddd;"
+                "padding:2em}a{color:#e8c872}</style><h1>" + title + "</h1><ul>" + items + "</ul>").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
