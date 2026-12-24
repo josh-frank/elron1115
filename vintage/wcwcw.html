@@ -1,58 +1,121 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>wcwcw (pedal simon)</title>
-<style>
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5rem;background:#181818;color:#eee;font:1.2rem system-ui,sans-serif;text-align:center;padding:1rem;box-sizing:border-box}
-#pads{display:flex;gap:1.5rem}.pad{width:38vw;max-width:14rem;aspect-ratio:1;border-radius:18% 18% 8% 8%;display:grid;place-items:center;font-size:4rem;background:#333;color:#888}
-.pad.on{background:#f2d21b;color:#181818}h1{margin:0;min-height:1.4em}button{font:inherit;padding:.5rem 1.2rem}[hidden]{display:none}
-</style></head><body>
-<h1 id="head">Press either pedal to start</h1>
-<div id="pads"><div class="pad" id="w">W</div><div class="pad" id="c">C</div></div>
-<p id="status">Ten rounds. Watch the sequence, then repeat it with your feet.</p>
-<button id="save" hidden>Save SRT</button>
-<script>
-const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let rec=null,t0=0,lastAt=-1e9,busy=false,take=null,frames=[],notes=[],stamp='';
-new EventSource('/stream').onmessage=e=>{
-  const d=JSON.parse(e.data);if(!('g' in d))return;
-  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
-};
-const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
-async function flash(k,ms){$(k).classList.add('on');await sleep(ms);$(k).classList.remove('on')}
-async function game(){
-  busy=true;$('save').hidden=true;
-  const metered=performance.now()-lastAt<2000;
-  frames=rec=[];notes=[];t0=performance.now();
-  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
-  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
-  $('head').textContent='Settle';await sleep(10000);
-  let len=3,score=0;
-  for(let round=1;round<=10;round++){
-    const seq=Array.from({length:len},()=>Math.random()<.5?'w':'c');
-    $('head').textContent=`Round ${round}: watch`;let a=now();await sleep(1500);
-    for(const k of seq){await flash(k,450);await sleep(250)}
-    note(a,now(),`round ${round} watch ${seq.join('')}`);
-    $('head').textContent='Your turn';a=now();
-    const got=await new Promise(done=>{const g=[];take=k=>{g.push(k);flash(k,150);if(g.length===seq.length){take=null;done(g.join(''))}}});
-    note(a,now(),`round ${round} input ${got}`);
-    const ok=got===seq.join('');
-    $('head').textContent='…';await sleep(5000);
-    $('head').textContent=ok?'Right':'Wrong';a=now();await sleep(8000);
-    note(a,now(),`round ${round} verdict ${ok?'RIGHT':'WRONG'}`);
-    if(ok){score++;len++}
-  }
-  rec=null;busy=false;
-  $('head').textContent=`${score} of 10. Press a pedal to play again`;
-  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
-  $('save').hidden=!metered;
-}
-addEventListener('keydown',e=>{
-  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
-  if(take)take(k);else if(!busy)game();
-});
-const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
-$('save').onclick=()=>{
-  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
-  a.download=`wcwcw_${stamp}.srt`;a.click();$('save').blur();
-};
-</script></body></html>
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>wcwcw (e-meter simon)</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+      background: #181818;
+      color: #eee;
+      font: 1.2rem system-ui, sans-serif;
+      text-align: center;
+      padding: 1rem;
+      box-sizing: border-box
+    }
+
+    #pads {
+      display: flex;
+      gap: 1.5rem
+    }
+
+    .pad {
+      width: 38vw;
+      max-width: 14rem;
+      aspect-ratio: 1;
+      border-radius: 18% 18% 8% 8%;
+      display: grid;
+      place-items: center;
+      font-size: 4rem;
+      background: #333;
+      color: #888
+    }
+
+    .pad.on {
+      background: #f2d21b;
+      color: #181818
+    }
+
+    h1 {
+      margin: 0;
+      min-height: 1.4em
+    }
+
+    button {
+      font: inherit;
+      padding: .5rem 1.2rem
+    }
+
+    [hidden] {
+      display: none
+    }
+  </style>
+</head>
+
+<body>
+  <h1 id="head">Press either pedal to start</h1>
+  <div id="pads">
+    <div class="pad" id="w">W</div>
+    <div class="pad" id="c">C</div>
+  </div>
+  <p id="status">Ten rounds. Watch the sequence, then repeat it with your feet.</p>
+  <button id="save" hidden>Save SRT</button>
+  <script>
+    const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+    let rec = null, t0 = 0, lastAt = -1e9, busy = false, take = null, frames = [], notes = [], stamp = '';
+    new EventSource('/stream').onmessage = e => {
+      const d = JSON.parse(e.data); if (!('g' in d)) return;
+      lastAt = performance.now(); if (rec) rec.push([lastAt - t0, d.g]);
+    };
+    const now = () => performance.now() - t0, note = (a, b, text) => notes.push([a, b, `[${text}]`]);
+    async function flash(k, ms) { $(k).classList.add('on'); await sleep(ms); $(k).classList.remove('on') }
+    async function game() {
+      busy = true; $('save').hidden = true;
+      const metered = performance.now() - lastAt < 2000;
+      frames = rec = []; notes = []; t0 = performance.now();
+      stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_');
+      $('status').textContent = metered ? 'Recording. Keep your hands still.' : 'No meter readings, so this is practice only.';
+      $('head').textContent = 'Settle'; await sleep(10000);
+      let len = 4, score = 0;
+      for (let round = 1; round <= 10; round++) {
+        const seq = Array.from({ length: len }, () => Math.random() < .5 ? 'w' : 'c');
+        $('head').textContent = `Round ${round}: watch`; let a = now(); await sleep(1300);
+        for (const k of seq) { await flash(k, 380); await sleep(210) }
+        note(a, now(), `round ${round} watch ${seq.join('')}`);
+        $('head').textContent = 'Your turn'; a = now();
+        const got = await new Promise(done => { const g = []; take = k => { g.push(k); flash(k, 150); if (g.length === seq.length) { take = null; done(g.join('')) } } });
+        note(a, now(), `round ${round} input ${got}`);
+        const ok = got === seq.join('');
+        $('head').textContent = '…'; await sleep(5000);
+        $('head').textContent = ok ? 'Right' : 'Wrong'; a = now(); await sleep(8000);
+        note(a, now(), `round ${round} verdict ${ok ? 'RIGHT' : 'WRONG'}`);
+        if (ok) { score++; len++ }
+      }
+      rec = null; busy = false;
+      $('head').textContent = `${score} of 10. Press a pedal to play again`;
+      $('status').textContent = metered ? 'Save the recording before playing again.' : 'Practice run, nothing to save.';
+      $('save').hidden = !metered;
+    }
+    addEventListener('keydown', e => {
+      const k = e.key.toLowerCase(); if (e.repeat || (k !== 'w' && k !== 'c') || e.ctrlKey || e.metaKey) return;
+      if (take) take(k); else if (!busy) game();
+    });
+    const tc = ms => { ms = Math.round(ms); const p = (n, w = 2) => String(n).padStart(w, '0'); return `${p(ms / 3600000 | 0)}:${p((ms / 60000 | 0) % 60)}:${p((ms / 1000 | 0) % 60)},${p(ms % 1000, 3)}` };
+    $('save').onclick = () => {
+      const cues = frames.map((f, i) => [f[0], i + 1 < frames.length ? frames[i + 1][0] : f[0] + 50, f[1] === null ? 'OPEN' : f[1].toFixed(4)]).concat(notes);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([cues.map((c, i) => `${i + 1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')], { type: 'text/plain' }));
+      a.download = `wcwcw_${stamp}.srt`; a.click(); $('save').blur();
+    };
+  </script>
+</body>
+
+</html>
