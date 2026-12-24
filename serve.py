@@ -538,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
-    # ---- /sessions: same-origin only (no CORS headers), and only for IPs / .local / bare names ----
+    # ---- /sessions: same-origin only (no CORS headers), and only for IPs / .local / .lan / bare names ----
     def host_ok(self):
         """Refuse DNS rebinding: a rebound page arrives with a public domain name in Host."""
         h = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
@@ -548,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
             ipaddress.ip_address(h)
             return True
         except ValueError:
-            return "." not in h or h.endswith(".local")
+            return "." not in h or h.endswith((".local", ".lan"))
 
     def reply_json(self, code, body):
         data = json.dumps(body).encode()
