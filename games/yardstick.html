@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E-meter catch</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#181818;color:#eee;font:1.1rem system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:1.5rem}p{margin:0}canvas{height:70vh;max-width:100%;object-fit:contain}button{font:inherit;padding:.4rem 1rem}[hidden]{display:none}
+</style></head><body>
+<h1 id="head">Press either pedal to start</h1>
+<canvas id="cv" width="400" height="600"></canvas>
+<p id="status">Catch each stick while it crosses its colored zone. One try per stick.</p>
+<button id="save" hidden>Save SRT</button>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const G=1400,TOP=20,ZT=430,ZB=470,COL={w:'#3db7ff',c:'#ff9f2e'},X={w:100,c:300};
+let rec=null,t0=0,lastAt=-1e9,busy=false,sticks=null,len=260,frames=[],notes=[],stamp='';
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;
+  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+const yAt=(s,t)=>TOP+G/2*(Math.max(0,t-s.at)/1000)**2;
+function draw(){
+  const g=$('cv').getContext('2d');g.clearRect(0,0,400,600);
+  for(const k of ['w','c']){
+    g.fillStyle=COL[k]+'44';g.fillRect(X[k]-70,ZT,140,ZB-ZT);
+    g.fillStyle=COL[k];g.font='32px system-ui';g.textAlign='center';g.fillText(k.toUpperCase(),X[k],580);
+    const s=sticks&&sticks[k],y=s?(s.y??yAt(s,performance.now())):TOP;
+    g.fillStyle=s&&s.result?(s.result==='caught'?'#5ee07a':'#e5484d'):COL[k];
+    g.fillRect(X[k]-9,y,18,len);
+    if(s&&!s.result&&y>ZB)s.result='dropped';
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+function press(k){
+  const s=sticks&&sticks[k];if(!s||s.result)return;
+  const t=performance.now(),y=yAt(s,t);
+  s.result=t<s.at?'early':(y+len>=ZT&&y<=ZB?'caught':'missed');
+  if(s.result!=='missed')s.y=y;
+}
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  frames=rec=[];notes=[];t0=performance.now();
+  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  sticks=null;len=260;$('head').textContent='Settle';await sleep(10000);
+  let score=0;
+  for(let round=1;round<=10;round++){
+    len=260-Math.round((round-1)*200/9);sticks=null;
+    $('head').textContent=`Round ${round} of 10`;await sleep(2000);
+    const a=now(),start=performance.now();
+    sticks={w:{at:start+800+Math.random()*2700},c:{at:start+800+Math.random()*2700}};
+    while(!sticks.w.result||!sticks.c.result||performance.now()<Math.max(sticks.w.at,sticks.c.at)+1200)await sleep(50);
+    for(const k of ['w','c']){const s=sticks[k];note(s.at-t0,s.at-t0+1000,`round ${round} ${k} released: ${s.result}`);if(s.result==='caught')score++}
+    $('head').textContent=`${sticks.w.result}, ${sticks.c.result}`;await sleep(5000);
+    note(a,now(),`round ${round} length ${len}`);
+  }
+  rec=null;busy=false;
+  $('head').textContent=`${score} of 20. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  $('save').hidden=!metered;
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  if(busy)press(k);else game();
+});
+const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
+$('save').onclick=()=>{
+  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
+  a.download=`yardstick_${stamp}.srt`;a.click();$('save').blur();
+};
+</script></body></html>
