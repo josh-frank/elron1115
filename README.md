@@ -96,7 +96,8 @@ Precedence, lowest to highest: built-in defaults, the TOML profile, `--set NAME=
 
 ### Using it
 
-- `/` is the GUI; `/vintage/` lists the older meter faces (`/mkv`, `/mkvii`, `/hm4`); `/editor` crops and edits saved sessions.
+- `/` is the GUI; `/vintage/` lists the older meter faces (`/mkv`, `/mkvii`, `/hm4`); `/editor` crops and edits saved sessions; `/tuner` edits and saves profiles.
+  - in `/games/*` are games/puzzles - one (a flappybird clone) for testing the meter hardware, and several others designed to create reads by provoking autonomic nervous system arousal: Zener cards, arithmetic problems, tests of memory, fast-twitch reflex, response time, etc.
 - `python3 cli/preflight.py` (with `serve.py` running) is a 25-second "am I in good shape to meter?" check: contact, rest, then squeeze. Exit code 0 is YES, 1 MAYBE, 2 NO. `--sim good|weak|noisy|dry|open` runs it with no hardware.
 - `cli/curses-meter.py` and `cli/curses-polygram.py` are terminal meters that talk to the ADC directly; they work over plain SSH.
 - **Recording** starts at launch unless `--no-record`. Samples go to `sessions/<timestamp>.raw.csv` first, synced about once a second, so a power cut loses only the last moments; a leftover `.raw.csv` is converted at the next start. The finished `.srt` has one cue per sample (µS, or `OPEN` for no contact); `.srt.gz` files open with `zcat` / `zless`.
