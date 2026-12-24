@@ -20,7 +20,7 @@ new EventSource('/stream').onmessage=e=>{
   last=d.g;lastAt=performance.now();
   if(rec)rec.push([lastAt-t0,d.g]);
 };
-const show=(ids,big)=>$('cards').innerHTML=ids.map(i=>`<img class="${big?'big':''}" alt="" src="data:image/svg+xml;base64,${SVG[i]}">`).join('');
+const show=(ids,big)=>$('cards').innerHTML=ids.map(i=>`<img class="${big?'big':''}" alt="" src="data:image/svg+xml;base64,${ART[i]}">`).join('');
 const sleepUntil=t=>new Promise(r=>setTimeout(r,Math.max(0,t-performance.now())));
 async function count(end,text){while(performance.now()<end){$('status').textContent=`${text} ${Math.ceil((end-performance.now())/1000)}`;await sleepUntil(Math.min(end,performance.now()+200))}}
 const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
@@ -30,27 +30,40 @@ function save(name,frames,notes){
   a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
   a.download=name;a.click();
 }
+const ZENER=new URLSearchParams(location.search).has('zener'), SIZE=ZENER?3:5;
+const POOL=Array.from({length:ZENER?5:52},(_,i)=>i+1);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const zener=shape=>btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 150"><rect width="100" height="150" rx="8" fill="#fff"/><g fill="none" stroke="#111" stroke-width="7">${shape}</g></svg>`);
+const ART=ZENER?[null,
+  '<circle cx="50" cy="75" r="31"/>',
+  '<path d="M50 40v70M15 75h70"/>',
+  '<path d="M32 40q-14 17 0 35t0 35M50 40q-14 17 0 35t0 35M68 40q-14 17 0 35t0 35"/>',
+  '<path d="M20 45h60v60H20z"/>',
+  '<path d="M50 39L59 63L84 64L64 80L71 105L50 91L29 105L36 80L16 64L41 63Z"/>'
+].map(x=>x&&zener(x)):SVG;
 $('start').onclick=async()=>{
   if(performance.now()-lastAt>2000){$('status').textContent='No readings from the meter. Check that serve.py is running, then press Start again.';return}
   $('start').hidden=$('done').hidden=true;
-  const deck=Array.from({length:52},(_,i)=>i+1);
-  for(let i=51;i>0;i--){const j=rnd(i+1);[deck[i],deck[j]]=[deck[j],deck[i]]}
-  const target=deck.pop(), where=1+rnd(6);
-  const hands=Array.from({length:7},()=>deck.splice(0,5));
-  hands[where][rnd(5)]=target;
+  const target=POOL[rnd(POOL.length)], others=POOL.filter(c=>c!==target);
+  const scored=shuffle([1,2,3,4,5,6]).slice(0,1+rnd(3));
+  const hands=Array.from({length:7},(_,h)=>{
+    const hand=shuffle([...others]).slice(0,SIZE);
+    if(scored.includes(h))hand[rnd(SIZE)]=target;
+    return hand;
+  });
   $('head').textContent='This is your card';$('msg').textContent='Pick up the cans now.';show([target],true);
   await count(performance.now()+10000,'Starting in');
   if(last===null){$('status').textContent='The cans read open. Hold them and press Start again.';$('start').hidden=false;show([]);return}
   rec=[];t0=performance.now();$('head').textContent='Keep still and watch';$('msg').textContent='';
-  for(let h=0;h<7;h++){show(hands[h]);await count(t0+(h+1)*10000,h?`Hand ${h} of 6,`:'Warm-up,')}
+  for(let h=0;h<7;h++){show(hands[h]);await count(t0+(h+1)*5000,h?`Hand ${h} of 6,`:'Warm-up,')}
   const frames=rec;rec=null;show([]);
   const stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
-  const notes=key=>hands.map((_,h)=>[h*10000,(h+1)*10000,`[${h?'hand '+h:'warm-up'}${key&&h===where?': YOUR CARD':''}]`]);
-  const open=frames.filter(f=>f[1]===null).length, short=frames.length<700;
+  const notes=key=>hands.map((_,h)=>[h*5000,(h+1)*5000,`[${h?'hand '+h:'warm-up'}${key&&scored.includes(h)?': YOUR CARD':''}]`]);
+  const open=frames.filter(f=>f[1]===null).length, short=frames.length<350;
   $('head').textContent='Finished';$('msg').textContent='Score the blind file before you open the answer file.';
   $('status').textContent=open||short?`Check this run: ${frames.length} samples, ${open} with the cans open.`:`${frames.length} samples recorded.`;
-  $('blind').onclick=()=>save(`cards_${stamp}_blind.srt`,frames,notes(false));
-  $('key').onclick=()=>save(`cards_${stamp}_answer.srt`,frames,notes(true));
+  $('blind').onclick=()=>save(`${ZENER?'zener':'cards'}_${stamp}_blind.srt`,frames,notes(false));
+  $('key').onclick=()=>save(`${ZENER?'zener':'cards'}_${stamp}_answer.srt`,frames,notes(true));
   $('done').hidden=$('start').hidden=false;
 };
 </script></body></html>
