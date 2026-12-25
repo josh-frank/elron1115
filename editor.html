@@ -436,6 +436,13 @@
     .note-block.point { border-width: 0 0 0 3px; border-color: #fc4; background: #2a2410; }
     body.note-mode .note-block { height: 82px; padding: 18px 0 0; }
     body.note-mode .note-block textarea { width: 100%; height: 100%; font-size: 13px; line-height: 1.35; white-space: pre-wrap; }
+    #guides { position: absolute; left: 0; right: 0; top: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+    .guide { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #6d68; }
+    .guide.point { border-color: #fc48; }
+    .guide.glow { border-left-style: solid; border-color: #9f9; box-shadow: 0 0 6px 1px #6d6; }
+    .guide.point.glow { border-color: #fd6; box-shadow: 0 0 6px 1px #fc4; }
+    .note-block { z-index: 2; }
+    .note-block.glow { box-shadow: 0 0 8px #9f9; }
     .span-bar { position: absolute; top: 0; left: 0; height: 3px; background: #6d6; }
   </style>
 </head>
@@ -822,11 +829,24 @@
 
     // --- notes lane ---
     let noteMode = false;
+    const guides = document.createElement('div');
+    guides.id = 'guides'; workspace.appendChild(guides);
+    function glow(id, on) {
+      workspace.querySelectorAll(`[data-note="${id}"]`).forEach(el => el.classList.toggle('glow', on));
+    }
+    function addGuide(note, t) {
+      const g = document.createElement('div');
+      g.className = 'guide' + (note.t0 === note.t1 ? ' point' : '');
+      g.dataset.note = note.id; g.style.left = msToX(t, workspace.clientWidth) + 'px';
+      guides.appendChild(g);
+    }
     function renderNotes() {
-      const W = annoLane.clientWidth, top = annoLane.scrollTop;
+      const W = workspace.clientWidth, top = annoLane.scrollTop;
       annoLane.querySelectorAll('.note-block').forEach(el => el.remove());
       const minW = noteMode ? 230 : 70, rowH = noteMode ? 88 : 20, ends = [];
       const scale = msToX(1000, W) - msToX(0, W);
+      guides.textContent = '';
+      guides.style.height = (annoLane.offsetTop + annoLane.offsetHeight) + 'px';
       for (const note of [...notes].sort((a, b) => a.t0 - b.t0)) {
         const point = note.t1 === note.t0, span = (note.t1 - note.t0) / 1000 * scale;
         const width = Math.max(span, minW), start = note.t0 / 1000 * scale;
@@ -840,6 +860,11 @@
         el.style.cssText = `left:${p0}px;width:${width}px;top:${4 + row * rowH}px`;
         el.title = `${msToTc(note.t0)}${point ? '' : ' to ' + msToTc(note.t1)}\n${note.text}`;
         el.onmousedown = e => e.stopPropagation();
+        el.dataset.note = note.id;
+        el.onmouseenter = () => glow(note.id, true);
+        el.onmouseleave = () => glow(note.id, false);
+        addGuide(note, note.t0);
+        if (!point) addGuide(note, note.t1);
         if (!point) {
           const bar = document.createElement('div');
           bar.className = 'span-bar'; bar.style.width = span + 'px'; el.appendChild(bar);
@@ -864,6 +889,25 @@
       }
       annoLane.scrollTop = top;
     }
+    // Option/Alt, Ctrl or Cmd + click in the note lane drops a point note
+    annoLane.addEventListener('mousedown', e => {
+      if (e.button !== 0 || !(e.altKey || e.ctrlKey || e.metaKey) || !frames.length) return;
+      if (['INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const t = xToMs(laneX(e), workspace.clientWidth); addNote(t, t);
+    }, true);
+    annoLane.addEventListener('contextmenu', e => { if (e.ctrlKey) e.preventDefault(); });
+    // hovering a line on the polygram lights it and its note
+    let lit = [];
+    workspace.addEventListener('mousemove', e => {
+      lit.forEach(id => glow(id, false)); lit = [];
+      if (e.target.closest('#anno-lane')) return;
+      const x = laneX(e);
+      guides.querySelectorAll('.guide').forEach(g => {
+        if (Math.abs(parseFloat(g.style.left) - x) < 4) lit.push(g.dataset.note);
+      });
+      lit.forEach(id => glow(id, true));
+    });
     function setMode(on) {
       noteMode = on;
       document.body.classList.toggle('note-mode', on);
@@ -883,7 +927,7 @@
     $('mode-btn').onclick = e => { setMode(!noteMode); e.target.blur(); };
     annoLane.addEventListener('dblclick', e => {
       if (e.target !== annoLane || !frames.length) return;
-      const t = xToMs(laneX(e), annoLane.clientWidth); addNote(t, t);
+      const t = xToMs(laneX(e), workspace.clientWidth); addNote(t, t);
     });
     annoLane.addEventListener('wheel', e => {
       if (!e.ctrlKey && !e.metaKey && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)
@@ -1245,7 +1289,7 @@
     annoLane.addEventListener('mousedown', e => {
       if (e.target !== annoLane || !frames.length) return;
       const x = laneX(e);
-      noteDrag = { x, ms: xToMs(x, annoLane.clientWidth) };
+      noteDrag = { x, ms: xToMs(x, workspace.clientWidth) };
     });
 
     window.addEventListener('mousemove', e => {
@@ -1264,7 +1308,7 @@
 
     window.addEventListener('mouseup', e => {
       if (!noteDrag) return;
-      const ms1 = xToMs(laneX(e), annoLane.clientWidth);
+      const ms1 = xToMs(laneX(e), workspace.clientWidth);
       const t0 = Math.min(noteDrag.ms, ms1), t1 = Math.max(noteDrag.ms, ms1);
       if (ghost) { ghost.remove(); ghost = null; }
       noteDrag = null;
