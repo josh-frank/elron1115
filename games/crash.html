@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crash</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5rem;background:#181818;color:#eee;font:1.2rem system-ui,sans-serif;text-align:center;padding:1rem;box-sizing:border-box}
+#pads{display:flex;gap:1.5rem}.pad{width:38vw;max-width:14rem;aspect-ratio:1;border-radius:18% 18% 8% 8%;display:grid;place-items:center;font-size:4rem;background:#333;color:#888}
+.pad.on{background:#f2d21b;color:#181818}h1{margin:0;min-height:1.4em}button{font:inherit;padding:.5rem 1.2rem}[hidden]{display:none}
+</style></head><body>
+<h1 id="head">Press either pedal to start</h1>
+<div id="big" style="font-size:22vmin;font-weight:700">1.00×</div>
+<p id="status">20 rounds, 1000 points. Bet: W = 50, C = 250, or sit out. Then press either pedal to cash out.</p>
+<button id="save" hidden>Save SRT</button>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let rec=null,t0=0,lastAt=-1e9,busy=false,take=null,frames=[],notes=[],stamp='';
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;
+  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  frames=rec=[];notes=[];t0=performance.now();
+  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  const big=$('big'), show=(m,color)=>{big.textContent=m.toFixed(2)+'×';big.style.color=color};
+  let bank=1000;show(1,'#eee');$('head').textContent='Settle';await sleep(10000);
+  for(let n=1;n<=20&&bank>0;n++){
+    let bet=0;show(1,'#eee');let a=now();
+    take=k=>{bet=Math.min(bank,k==='w'?50:250);$('head').textContent=`Betting ${bet}`};
+    $('head').textContent=`Round ${n} · ${bank} points · bet now`;await sleep(5000);take=null;
+    note(a,now(),`round ${n} bet ${bet}`);
+    const crash=Math.min(30,Math.max(1,.99/(1-Math.random())));
+    let out=0,m=1;const start=performance.now();a=now();
+    $('head').textContent=bet?`${bet} riding. Cash out!`:'Sitting out';
+    take=()=>{if(out||!bet)return;const x=Math.exp(.13*(performance.now()-start)/1000);if(x<crash){out=x;note(now(),now()+1000,`round ${n} cashed out ${x.toFixed(2)}x`);$('head').textContent=`Out at ${x.toFixed(2)}×, +${Math.round(bet*(x-1))}`}};
+    while((m=Math.exp(.13*(performance.now()-start)/1000))<crash){show(m,out?'#5ee07a':'#f2d21b');await sleep(30)}
+    take=null;show(crash,'#e5484d');
+    bank+=out?Math.round(bet*(out-1)):-bet;
+    note(now(),now()+1000,`round ${n} CRASH ${crash.toFixed(2)}x, ${!bet?'sat out':out?'won':'LOST '+bet}`);
+    $('head').textContent=!bet?'Crashed':out?`Banked at ${out.toFixed(2)}×`:`Crashed. You lost ${bet}`;
+    await sleep(7000);
+  }
+  rec=null;busy=false;
+  $('head').textContent=`${bank} points. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  $('save').hidden=!metered;
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  if(take)take(k);else if(!busy)game();
+});
+const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
+$('save').onclick=()=>{
+  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
+  a.download=`crash_${stamp}.srt`;a.click();$('save').blur();
+};
+</script></body></html>
