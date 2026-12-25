@@ -27,6 +27,7 @@ const TYPES={A:[100,[150,200,250,300,350]],B:[100,[1250]],C:[50,[25,50,50,50,75]
 function block(t){return shuffle([...TYPES[t][1],...Array(10-TYPES[t][1].length).fill(0)])}
 const ROUNDS=Math.max(1,parseInt(new URLSearchParams(location.search).get('rounds'),10)||100);
 $('total').textContent=ROUNDS;
+const WAIT=Math.max(0,parseFloat(new URLSearchParams(location.search).get('wait'))||0)*1000;
 let sel=0;
 function render(){[...$('decks').children].forEach((d,i)=>{d.className=i===sel?'sel':'';d.textContent=i+1})}
 $('decks').innerHTML='<div></div>'.repeat(4);render();
@@ -37,20 +38,24 @@ async function game(){
   stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
   $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
   const order=shuffle(['A','B','C','D']), losses=order.map(()=>[]);
-  let bank=2000;sel=0;render();note(0,1000,`deck types left to right ${order.join('')}`);
+  let bank=2000;sel=0;render();note(0,0,`deck types left to right ${order.join('')}`);
   $('feed').textContent='';$('stats').textContent=`Round 0 of ${ROUNDS} · score ${bank}`;
   $('head').textContent='Settle';await sleep(5000);
+  let ready=0;
   for(let n=1;n<=ROUNDS;n++){
     $('head').textContent=`Draw ${n} of ${ROUNDS}`;render();
-    let a=now();
+    const a=now(),path=[sel+1];
+    const locked=ready-a;
+    if(locked>0){$('head').textContent='Wait';setTimeout(()=>{if(take)$('head').textContent=`Draw ${n} of ${ROUNDS}`},locked)}
     await new Promise(done=>take=k=>{
-      note(a,now(),`draw ${n} considering deck ${sel+1} (${order[sel]})`);
-      if(k==='w'){sel=(sel+1)%4;a=now();render()}
-      else{take=null;done()}
+      if(k==='w'){sel=(sel+1)%4;path.push(sel+1);render()}
+      else if(now()>=ready){take=null;done()}
     });
     const t=order[sel];if(!losses[sel].length)losses[sel]=block(t);
     const win=TYPES[t][0],loss=losses[sel].pop(),net=win-loss;bank+=net;
-    note(now(),now()+1000,`draw ${n} from ${t}: +${win} -${loss} = ${net}`);
+    const at=now();ready=at+WAIT;
+    note(a,at,`draw ${n} deciding: looked ${path.join('>')}`);
+    note(at,at,`draw ${n}: deck ${sel+1} (${t}) +${win} -${loss} = ${net}, score ${bank}`);
     $('stats').textContent=`Round ${n} of ${ROUNDS} · score ${bank}`;
     const li=document.createElement('li');li.textContent=`#${n}  deck ${sel+1}  +${win}`;li.className='up';
     if(loss){const s=document.createElement('span');s.className='down';s.textContent=`, -${loss}`;li.append(s)}

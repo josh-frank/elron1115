@@ -46,9 +46,9 @@ function step(dt){
       if(Math.abs(b.x-q.x-24)/24>Math.abs(b.y-q.y-11)/11)b.vx=Math.sign(b.x-q.x-24)*Math.max(120,Math.abs(b.vx));
       else b.vy=Math.sign(b.y-q.y-11)*Math.max(180,Math.abs(b.vy));
       bricks.splice(bricks.indexOf(q),1);score+=10;
-      if(q.bonus){spawn(q.x+24,q.y+11);note(now(),now()+1000,'bonus ball released')}
+      if(q.bonus){spawn(q.x+24,q.y+11);note(now(),now(),'bonus ball released')}
     }
-    if(b.y>650){balls.splice(balls.indexOf(b),1);note(now(),now()+1000,`ball lost, ${balls.length} left in play`)}
+    if(b.y>650){balls.splice(balls.indexOf(b),1);note(now(),now(),`ball lost, ${balls.length} left in play`)}
   }
 }
 let prev=performance.now();
@@ -79,7 +79,7 @@ async function game(){
   for(let n=0;n<3;n++){spawn(60+Math.random()*280,340);pending--;await sleep(1200)}
   while(balls.length&&bricks.length){$('head').textContent=`Score ${score} · balls ${balls.length}`;await sleep(100)}
   const won=!bricks.length;balls=[];
-  note(now(),now()+1000,won?'cleared':'game over');
+  note(now(),now(),won?'cleared':'game over');
   $('head').textContent=won?'Cleared!':'Game over';await sleep(8000);
   rec=null;busy=false;
   $('head').textContent=`Score ${score}. Press a pedal to play again`;

@@ -32,11 +32,11 @@ async function game(){
     const crash=Math.min(30,Math.max(1,.99/(1-Math.random())));
     let out=0,m=1;const start=performance.now();a=now();
     $('head').textContent=bet?`${bet} riding. Cash out!`:'Sitting out';
-    take=()=>{if(out||!bet)return;const x=Math.exp(.13*(performance.now()-start)/1000);if(x<crash){out=x;note(now(),now()+1000,`round ${n} cashed out ${x.toFixed(2)}x`);$('head').textContent=`Out at ${x.toFixed(2)}×, +${Math.round(bet*(x-1))}`}};
+    take=()=>{if(out||!bet)return;const x=Math.exp(.13*(performance.now()-start)/1000);if(x<crash){out=x;note(now(),now(),`round ${n} cashed out ${x.toFixed(2)}x`);$('head').textContent=`Out at ${x.toFixed(2)}×, +${Math.round(bet*(x-1))}`}};
     while((m=Math.exp(.13*(performance.now()-start)/1000))<crash){show(m,out?'#5ee07a':'#f2d21b');await sleep(30)}
     take=null;show(crash,'#e5484d');
     bank+=out?Math.round(bet*(out-1)):-bet;
-    note(now(),now()+1000,`round ${n} CRASH ${crash.toFixed(2)}x, ${!bet?'sat out':out?'won':'LOST '+bet}`);
+    note(now(),now(),`round ${n} CRASH ${crash.toFixed(2)}x, ${!bet?'sat out':out?'won':'LOST '+bet}`);
     $('head').textContent=!bet?'Crashed':out?`Banked at ${out.toFixed(2)}×`:`Crashed. You lost ${bet}`;
     await sleep(7000);
   }

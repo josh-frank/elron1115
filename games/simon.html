@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>wcwcw (e-meter simon)</title>
+  <title>e-meter simon</title>
   <style>
     body {
       margin: 0;
@@ -113,7 +113,7 @@
       const cues = frames.map((f, i) => [f[0], i + 1 < frames.length ? frames[i + 1][0] : f[0] + 50, f[1] === null ? 'OPEN' : f[1].toFixed(4)]).concat(notes);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([cues.map((c, i) => `${i + 1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')], { type: 'text/plain' }));
-      a.download = `wcwcw_${stamp}.srt`; a.click(); $('save').blur();
+      a.download = `simon_${stamp}.srt`; a.click(); $('save').blur();
     };
   </script>
 </body>

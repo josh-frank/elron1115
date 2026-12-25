@@ -429,6 +429,14 @@
       color: #6af;
       white-space: nowrap;
     }
+    body.note-mode #wf-lane { flex: 0 0 10vh; }
+    body.note-mode #anno-lane { flex: 1; height: auto; }
+    #anno-lane { overflow-y: auto; }
+    .note-block { top: auto; height: 17px; white-space: nowrap; font-size: 11px; line-height: 17px; padding-left: 4px; box-sizing: border-box; }
+    .note-block.point { border-width: 0 0 0 3px; border-color: #fc4; background: #2a2410; }
+    body.note-mode .note-block { height: 82px; padding: 18px 0 0; }
+    body.note-mode .note-block textarea { width: 100%; height: 100%; font-size: 13px; line-height: 1.35; white-space: pre-wrap; }
+    .span-bar { position: absolute; top: 0; left: 0; height: 3px; background: #6d6; }
   </style>
 </head>
 
@@ -440,6 +448,7 @@
       <input type="file" id="file-input" accept=".srt,.gz,.xz" style="display:none">
       open srt / srt.gz
     </label>
+    <button id="mode-btn" title="Switch mode (N). P drops a point note at the cursor">mode: edit</button>
     <button id="save-btn" disabled title="Download to this computer">save srt</button>
     <button id="cut-btn" disabled title="Delete the selection and close the gap (Delete)">cut</button>
     <button id="crop-btn" disabled title="Keep only the selection (times restart at 0)">crop</button>
@@ -812,38 +821,80 @@
     }
 
     // --- notes lane ---
+    let noteMode = false;
     function renderNotes() {
-      const W = annoLane.clientWidth;
+      const W = annoLane.clientWidth, top = annoLane.scrollTop;
       annoLane.querySelectorAll('.note-block').forEach(el => el.remove());
-      for (const note of notes) {
-        const p0 = msToX(note.t0, W), p1 = msToX(note.t1, W);
-        if (p1 < 0 || p0 > W) continue;
+      const minW = noteMode ? 230 : 70, rowH = noteMode ? 88 : 20, ends = [];
+      const scale = msToX(1000, W) - msToX(0, W);
+      for (const note of [...notes].sort((a, b) => a.t0 - b.t0)) {
+        const point = note.t1 === note.t0, span = (note.t1 - note.t0) / 1000 * scale;
+        const width = Math.max(span, minW), start = note.t0 / 1000 * scale;
+        let row = ends.findIndex(end => end <= start);
+        if (row < 0) row = ends.length;
+        ends[row] = start + width + 2;
+        const p0 = msToX(note.t0, W);
+        if (p0 + width < 0 || p0 > W) continue;
         const el = document.createElement('div');
-        el.className = 'note-block';
-        el.style.left = p0 + 'px';
-        el.style.width = (p1 - p0) + 'px';
-
-        const ta = document.createElement('textarea');
-        ta.value = note.text;
-        ta.placeholder = 'annotate…';
-        ta.onmousedown = e => e.stopPropagation();
-        ta.oninput = e => { note.text = e.target.value; markDirty(); };
-        el.appendChild(ta);
-
-        const readCb = document.createElement('input');
-        readCb.type = 'checkbox'; readCb.checked = !!note.read; readCb.title = 'read';
-        readCb.style.cssText = 'position:absolute;top:4px;left:4px;cursor:pointer;';
-        readCb.onmousedown = e => e.stopPropagation();
-        readCb.onchange = e => { note.read = e.target.checked; markDirty(); };
-        el.appendChild(readCb);
-
-        const cb = document.createElement('button');
-        cb.className = 'close-btn'; cb.textContent = '×';
-        cb.onclick = e => { e.stopPropagation(); notes = notes.filter(n => n.id !== note.id); markDirty(); render(); };
-        el.appendChild(cb);
+        el.className = 'note-block' + (point ? ' point' : '');
+        el.style.cssText = `left:${p0}px;width:${width}px;top:${4 + row * rowH}px`;
+        el.title = `${msToTc(note.t0)}${point ? '' : ' to ' + msToTc(note.t1)}\n${note.text}`;
+        el.onmousedown = e => e.stopPropagation();
+        if (!point) {
+          const bar = document.createElement('div');
+          bar.className = 'span-bar'; bar.style.width = span + 'px'; el.appendChild(bar);
+        }
+        if (noteMode) {
+          const ta = document.createElement('textarea');
+          ta.value = note.text; ta.placeholder = 'annotate…'; ta.dataset.id = note.id;
+          ta.oninput = () => { note.text = ta.value; markDirty(); };
+          const read = document.createElement('input');
+          read.type = 'checkbox'; read.checked = !!note.read; read.title = 'read';
+          read.style.cssText = 'position:absolute;top:3px;left:4px;margin:0';
+          read.onchange = () => { note.read = read.checked; markDirty(); };
+          const x = document.createElement('button');
+          x.className = 'close-btn'; x.textContent = '×';
+          x.onclick = () => { notes = notes.filter(n => n.id !== note.id); markDirty(); render(); };
+          el.append(ta, read, x);
+        } else {
+          el.append(note.text);
+          el.ondblclick = () => { setMode(true); focusNote(note.id); };
+        }
         annoLane.appendChild(el);
       }
+      annoLane.scrollTop = top;
     }
+    function setMode(on) {
+      noteMode = on;
+      document.body.classList.toggle('note-mode', on);
+      $('mode-btn').textContent = 'mode: ' + (on ? 'note' : 'edit');
+      render();
+    }
+    function focusNote(id) {
+      const ta = annoLane.querySelector(`textarea[data-id="${id}"]`);
+      if (ta) ta.focus();
+    }
+    function addNote(t0, t1) {
+      if (!frames.length) return;
+      const id = nextId++;
+      notes.push({ id, t0, t1, text: '' }); markDirty(); setMode(true);
+      setTimeout(() => focusNote(id), 10);
+    }
+    $('mode-btn').onclick = e => { setMode(!noteMode); e.target.blur(); };
+    annoLane.addEventListener('dblclick', e => {
+      if (e.target !== annoLane || !frames.length) return;
+      const t = xToMs(laneX(e), annoLane.clientWidth); addNote(t, t);
+    });
+    annoLane.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)
+          && annoLane.scrollHeight > annoLane.clientHeight) e.stopPropagation();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'n') { e.preventDefault(); setMode(!noteMode); }
+      if (k === 'p') { e.preventDefault(); addNote(cursorMs, cursorMs); }
+    });
 
     function render() {
       renderWaveform();
@@ -1217,14 +1268,7 @@
       const t0 = Math.min(noteDrag.ms, ms1), t1 = Math.max(noteDrag.ms, ms1);
       if (ghost) { ghost.remove(); ghost = null; }
       noteDrag = null;
-      if (t1 - t0 > 200) {
-        notes.push({ id: nextId++, t0, t1, text: '' }); markDirty();
-        render();
-        setTimeout(() => {
-          const all = annoLane.querySelectorAll('.note-block textarea');
-          if (all.length) all[all.length - 1].focus();
-        }, 10);
-      }
+      if (t1 - t0 > 200) addNote(t0, t1);
     });
 
     // --- hover: raw frame ticker ---
@@ -1426,8 +1470,8 @@
       const map = t => t <= a ? t : t >= b ? t - d : a;       // a time inside the cut collapses to its start
       const keptFrames = frames.filter(f => f.t_ms < a || f.t_ms >= b)
         .map(f => ({ ...f, t_ms: map(f.t_ms), end_ms: map(f.end_ms) }));
-      const keptNotes = notes.map(n => ({ ...n, t0: map(n.t0), t1: map(n.t1) }))
-        .filter(n => n.t1 - n.t0 >= MIN_NOTE_MS);
+      const keptNotes = notes.filter(n => n.t0 === n.t1 ? n.t0 < a || n.t0 >= b : map(n.t1) - map(n.t0) >= MIN_NOTE_MS)
+        .map(n => ({ ...n, t0: map(n.t0), t1: map(n.t1) }));
       if (!commit(keptFrames, keptNotes)) return;
       const total = frames[frames.length - 1].t_ms - frames[0].t_ms;
       const s = Math.min(span, total);
@@ -1444,8 +1488,8 @@
       const o = inside[0].t_ms;                                // first kept frame becomes time 0
       const clip = t => Math.min(b, Math.max(o, t)) - o;
       const keptFrames = inside.map(f => ({ ...f, t_ms: f.t_ms - o, end_ms: clip(f.end_ms) }));
-      const keptNotes = notes.map(n => ({ ...n, t0: clip(n.t0), t1: clip(n.t1) }))
-        .filter(n => n.t1 - n.t0 >= MIN_NOTE_MS);
+      const keptNotes = notes.filter(n => n.t0 === n.t1 ? n.t0 >= o && n.t0 <= b : clip(n.t1) - clip(n.t0) >= MIN_NOTE_MS)
+        .map(n => ({ ...n, t0: clip(n.t0), t1: clip(n.t1) }));
       if (!commit(keptFrames, keptNotes)) return;
       viewStart = frames[0].t_ms; viewEnd = frames[frames.length - 1].t_ms;
       updateButtons(); render();

@@ -37,11 +37,11 @@ requestAnimationFrame(draw);
 function press(k){
   const t=performance.now();if(!rec||t<frozen[k])return;
   const hit=items.filter(i=>i.k===k&&i.y>=ZT-15&&i.y<=ZB+15);
-  if(!hit.length){frozen[k]=t+500;note(now(),now()+500,`${k} pressed on nothing`);return}
+  if(!hit.length){frozen[k]=t+500;note(now(),now(),`${k} pressed on nothing`);return}
   items=items.filter(i=>!hit.includes(i));
   for(const i of hit){
     score+=i.good?1:-2;if(!i.good)frozen[k]=t+2000;
-    note(now(),now()+1000,i.good?`${k} caught treat`:`${k} HIT POISON`);
+    note(now(),now(),i.good?`${k} caught treat`:`${k} HIT POISON`);
   }
 }
 async function game(){

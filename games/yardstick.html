@@ -50,7 +50,7 @@ async function game(){
     const a=now(),start=performance.now();
     sticks={w:{at:start+800+Math.random()*2700},c:{at:start+800+Math.random()*2700}};
     while(!sticks.w.result||!sticks.c.result||performance.now()<Math.max(sticks.w.at,sticks.c.at)+1200)await sleep(50);
-    for(const k of ['w','c']){const s=sticks[k];note(s.at-t0,s.at-t0+1000,`round ${round} ${k} released: ${s.result}`);if(s.result==='caught')score++}
+    for(const k of ['w','c']){const s=sticks[k];note(s.at-t0,s.at-t0,`round ${round} ${k} released: ${s.result}`);if(s.result==='caught')score++}
     $('head').textContent=`${sticks.w.result}, ${sticks.c.result}`;await sleep(5000);
     note(a,now(),`round ${round} length ${len}`);
   }
