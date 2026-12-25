@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pinbreak</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#181818;color:#eee;font:1.1rem system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:1.5rem}p{margin:0}canvas{height:72vh;max-width:100%;object-fit:contain}button{font:inherit;padding:.4rem 1rem}[hidden]{display:none}
+</style></head><body>
+<h1 id="head">Press either pedal to start</h1>
+<canvas id="cv" width="400" height="640"></canvas>
+<p id="status">W flips left, C flips right. Three balls at once, and more hide in the bricks.</p>
+<button id="save" hidden>Save SRT</button>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const R=8,L=72,GR=500,PIV={w:110,c:290},PY=580,COLORS=['#3db7ff','#5ee07a','#f2d21b','#ff9f2e','#e5484d'];
+let rec=null,t0=0,lastAt=-1e9,busy=false,balls=[],bricks=[],score=0,pending=0,frames=[],notes=[],stamp='';
+const flip={w:{a:.5,om:0,held:false,until:0},c:{a:.5,om:0,held:false,until:0}};
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;
+  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+const tip=k=>[PIV[k]+(k==='w'?1:-1)*L*Math.cos(flip[k].a),PY+L*Math.sin(flip[k].a)];
+function seg(b,x1,y1,x2,y2,k){
+  const dx=x2-x1,dy=y2-y1,u=Math.max(0,Math.min(1,((b.x-x1)*dx+(b.y-y1)*dy)/(dx*dx+dy*dy)));
+  const px=x1+dx*u,py=y1+dy*u,d=Math.hypot(b.x-px,b.y-py);if(d>=R+6||!d)return;
+  const nx=(b.x-px)/d,ny=(b.y-py)/d;b.x=px+nx*(R+6);b.y=py+ny*(R+6);
+  let sx=0,sy=0;
+  if(k){const f=flip[k],r=u*L*f.om;sx=(k==='w'?-1:1)*r*Math.sin(f.a);sy=r*Math.cos(f.a)}
+  const vn=(b.vx-sx)*nx+(b.vy-sy)*ny;
+  if(vn<0){b.vx-=1.45*vn*nx;b.vy-=1.45*vn*ny}
+}
+function spawn(x,y){balls.push({x,y,vx:(Math.random()-.5)*260,vy:60})}
+function step(dt){
+  for(const k of ['w','c']){
+    const f=flip[k],goal=f.held||performance.now()<f.until?-.5:.5,old=f.a;
+    f.a+=Math.max(-16*dt,Math.min(16*dt,goal-f.a));f.om=(f.a-old)/dt;
+  }
+  for(const b of [...balls]){
+    b.vy+=GR*dt;const v=Math.hypot(b.vx,b.vy);if(v>950){b.vx*=950/v;b.vy*=950/v}
+    b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(b.x<R){b.x=R;b.vx=Math.abs(b.vx)*.85}
+    if(b.x>400-R){b.x=400-R;b.vx=-Math.abs(b.vx)*.85}
+    if(b.y<R){b.y=R;b.vy=Math.abs(b.vy)}
+    seg(b,0,490,PIV.w,PY);seg(b,400,490,PIV.c,PY);
+    for(const k of ['w','c'])seg(b,PIV[k],PY,...tip(k),k);
+    const q=bricks.find(q=>Math.hypot(b.x-Math.max(q.x,Math.min(b.x,q.x+48)),b.y-Math.max(q.y,Math.min(b.y,q.y+22)))<R);
+    if(q){
+      if(Math.abs(b.x-q.x-24)/24>Math.abs(b.y-q.y-11)/11)b.vx=Math.sign(b.x-q.x-24)*Math.max(120,Math.abs(b.vx));
+      else b.vy=Math.sign(b.y-q.y-11)*Math.max(180,Math.abs(b.vy));
+      bricks.splice(bricks.indexOf(q),1);score+=10;
+      if(q.bonus){spawn(q.x+24,q.y+11);note(now(),now()+1000,'bonus ball released')}
+    }
+    if(b.y>650){balls.splice(balls.indexOf(b),1);note(now(),now()+1000,`ball lost, ${balls.length} left in play`)}
+  }
+}
+let prev=performance.now();
+function draw(t){
+  const dt=Math.min(.033,Math.max(0,t-prev)/1000);prev=t;
+  for(let i=0;i<8&&dt;i++)step(dt/8);
+  const g=$('cv').getContext('2d');g.clearRect(0,0,400,640);g.strokeStyle='#888';g.lineWidth=2;g.strokeRect(0,0,400,640);
+  for(const q of bricks){g.fillStyle=COLORS[q.row%5];g.fillRect(q.x,q.y,48,22)}
+  g.lineCap='round';g.lineWidth=12;
+  const line=(x1,y1,x2,y2,c)=>{g.strokeStyle=c;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+  line(0,490,PIV.w,PY,'#666');line(400,490,PIV.c,PY,'#666');
+  for(const k of ['w','c'])line(PIV[k],PY,...tip(k),'#eee');
+  g.fillStyle='#fff';for(const b of balls){g.beginPath();g.arc(b.x,b.y,R,0,7);g.fill()}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  frames=rec=[];notes=[];t0=performance.now();
+  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  balls=[];score=0;
+  bricks=Array.from({length:80},(_,i)=>({x:1+(i%8)*50,y:40+(i/8|0)*26,row:i/8|0}));
+  for(let n=0;n<6;){const q=bricks[Math.floor(Math.random()*80)];if(!q.bonus){q.bonus=true;n++}}
+  $('head').textContent='Settle';await sleep(10000);
+  pending=3;
+  for(let n=0;n<3;n++){spawn(60+Math.random()*280,340);pending--;await sleep(1200)}
+  while(balls.length&&bricks.length){$('head').textContent=`Score ${score} · balls ${balls.length}`;await sleep(100)}
+  const won=!bricks.length;balls=[];
+  note(now(),now()+1000,won?'cleared':'game over');
+  $('head').textContent=won?'Cleared!':'Game over';await sleep(8000);
+  rec=null;busy=false;
+  $('head').textContent=`Score ${score}. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  $('save').hidden=!metered;
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if((k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  if(e.repeat)return;
+  if(!busy)return void game();
+  flip[k].held=true;flip[k].until=performance.now()+180;
+});
+addEventListener('keyup',e=>{const f=flip[e.key.toLowerCase()];if(f)f.held=false});
+const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
+$('save').onclick=()=>{
+  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
+  a.download=`pinbreak_${stamp}.srt`;a.click();$('save').blur();
+};
+</script></body></html>
