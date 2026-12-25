@@ -9,7 +9,7 @@ h1{margin:0;font-size:1.5rem}p{margin:0}canvas{height:70vh;max-width:100%;object
 <button id="save" hidden>Save SRT</button>
 <script>
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const ZT=450,ZB=520,X={w:100,c:300};
+const ZT=450,ZB=520,X={w:100,c:300},LANES=[{k:'w',x:55,m:1.2},{k:'w',x:145,m:.75},{k:'c',x:255,m:1.2},{k:'c',x:345,m:.75}];
 let rec=null,t0=0,lastAt=-1e9,busy=false,items=[],frozen={w:0,c:0},score=0,speed=180,frames=[],notes=[],stamp='';
 new EventSource('/stream').onmessage=e=>{
   const d=JSON.parse(e.data);if(!('g' in d))return;
@@ -26,8 +26,8 @@ function draw(t){
     g.fillStyle=off?'#e5484d':'#eee';g.font='32px system-ui';g.fillText(off?'STUCK':k.toUpperCase(),X[k],580);
   }
   for(const i of items){
-    i.y+=speed*dt;g.fillStyle=i.good?'#5ee07a':'#e5484d';g.beginPath();
-    if(i.good)g.arc(X[i.k],i.y,22,0,7);else g.rect(X[i.k]-20,i.y-20,40,40);
+    i.y+=speed*i.m*dt;g.fillStyle=i.good?'#5ee07a':'#e5484d';g.beginPath();
+    if(i.good)g.arc(i.x,i.y,22,0,7);else g.rect(i.x-20,i.y-20,40,40);
     g.fill();
   }
   items=items.filter(i=>i.y<630);
@@ -36,11 +36,13 @@ function draw(t){
 requestAnimationFrame(draw);
 function press(k){
   const t=performance.now();if(!rec||t<frozen[k])return;
-  const i=items.find(i=>i.k===k&&i.y>=ZT-15&&i.y<=ZB+15);
-  if(!i){frozen[k]=t+500;note(now(),now()+500,`${k} pressed on nothing`);return}
-  items.splice(items.indexOf(i),1);
-  score+=i.good?1:-2;if(!i.good)frozen[k]=t+2000;
-  note(now(),now()+1000,i.good?`${k} caught treat`:`${k} HIT POISON`);
+  const hit=items.filter(i=>i.k===k&&i.y>=ZT-15&&i.y<=ZB+15);
+  if(!hit.length){frozen[k]=t+500;note(now(),now()+500,`${k} pressed on nothing`);return}
+  items=items.filter(i=>!hit.includes(i));
+  for(const i of hit){
+    score+=i.good?1:-2;if(!i.good)frozen[k]=t+2000;
+    note(now(),now()+1000,i.good?`${k} caught treat`:`${k} HIT POISON`);
+  }
 }
 async function game(){
   busy=true;$('save').hidden=true;
@@ -49,14 +51,14 @@ async function game(){
   stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
   $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
   items=[];frozen={w:0,c:0};score=0;$('head').textContent='Settle';await sleep(10000);
-  const start=performance.now(),next={w:start,c:start+450};
+  const start=performance.now(),next=LANES.map((_,n)=>start+n*400);
   let t;
   while((t=performance.now()-start)<90000){
-    speed=180+t/90000*200;
-    for(const k of ['w','c'])if(start+t>=next[k]){
-      items.push({k,y:-25,good:Math.random()<.7});
-      next[k]=start+t+(550+Math.random()*900)*(1-t/180000);
-    }
+    speed=200+t/90000*220;
+    LANES.forEach((l,n)=>{if(start+t>=next[n]){
+      items.push({...l,y:-25,good:Math.random()<.7});
+      next[n]=start+t+(750+Math.random()*1250)*(1-t/180000);
+    }});
     $('head').textContent=`Score ${score} · ${Math.ceil((90000-t)/1000)} s`;
     await sleep(40);
   }
