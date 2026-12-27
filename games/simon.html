@@ -76,6 +76,9 @@
       lastAt = performance.now(); if (rec) rec.push([lastAt - t0, d.g]);
     };
     const now = () => performance.now() - t0, note = (a, b, text) => notes.push([a, b, `[${text}]`]);
+    const RANDOM=new URLSearchParams(location.search).has('random');
+    if (RANDOM) $('status').textContent = $('status').textContent.replace('Ten', 'Fourteen');
+    const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
     async function flash(k, ms) { $(k).classList.add('on'); await sleep(ms); $(k).classList.remove('on') }
     async function game() {
       busy = true; $('save').hidden = true;
@@ -84,8 +87,12 @@
       stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_');
       $('status').textContent = metered ? 'Recording. Keep your hands still.' : 'No meter readings, so this is practice only.';
       $('head').textContent = 'Settle'; await sleep(10000);
+      const lengths = RANDOM ? shuffle([4, 5, 6, 7, 8, 9, 10, 4, 5, 6, 7, 8, 9, 10]) : null;
+      note(now(), now(), RANDOM ? `mode random, lengths ${lengths.join(' ')}` : 'mode staircase');
       let len = 4, score = 0;
-      for (let round = 1; round <= 10; round++) {
+      const rounds = RANDOM ? lengths.length : 10;
+      for (let round = 1; round <= rounds; round++) {
+        if (RANDOM) len = lengths[round - 1];
         const seq = Array.from({ length: len }, () => Math.random() < .5 ? 'w' : 'c');
         $('head').textContent = `Round ${round}: watch`; let a = now(); await sleep(1300);
         for (const k of seq) { await flash(k, 380); await sleep(210) }
@@ -97,10 +104,10 @@
         $('head').textContent = '…'; await sleep(5000);
         $('head').textContent = ok ? 'Right' : 'Wrong'; a = now(); await sleep(8000);
         note(a, now(), `round ${round} verdict ${ok ? 'RIGHT' : 'WRONG'}`);
-        if (ok) { score++; len++ }
+        if (ok) { score++; if (!RANDOM) len++ }
       }
       rec = null; busy = false;
-      $('head').textContent = `${score} of 10. Press a pedal to play again`;
+      $('head').textContent = `${score} of ${rounds}. Press a pedal to play again`;
       $('status').textContent = metered ? 'Save the recording before playing again.' : 'Practice run, nothing to save.';
       $('save').hidden = !metered;
     }
