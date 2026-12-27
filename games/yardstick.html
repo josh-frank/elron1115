@@ -31,6 +31,7 @@ function draw(){
 }
 draw();
 function press(k){
+  if(rec)note(now(),now(),`${k} pressed`);
   const s=sticks&&sticks[k];if(!s||s.result)return;
   const t=performance.now(),y=yAt(s,t);
   s.result=t<s.at?'early':(y+len>=ZT&&y<=ZB?'caught':'missed');

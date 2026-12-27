@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Balance</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#181818;color:#eee;font:1.1rem system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:1.5rem}p{margin:0}canvas{height:70vh;max-width:100%;object-fit:contain}button{font:inherit;padding:.4rem 1rem}[hidden]{display:none}
+</style></head><body>
+<h1 id="head">Press either pedal to start</h1>
+<canvas id="cv" width="400" height="600"></canvas>
+<p id="status">Keep the stack upright: W pushes it left, C pushes it right. A new brick every 10 seconds.</p>
+<button id="save" hidden>Save SRT</button>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// lean runs from -1 to 1; the stack collapses at either end
+const EVERY=10000,DROP=2500,PUSH=2.2,DAMP=.1,GUST=.5,START=5;
+const held={w:false,c:false},until={w:0,c:0};
+let rec=null,t0=0,lastAt=-1e9,busy=false,live=false,n=START,lean=0,vel=0,gust=0,incoming=null,fallen=0,frames=[],notes=[],stamp='';
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;
+  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+const on=k=>held[k]||performance.now()<until[k];
+function step(dt){
+  gust+=-gust*dt/1.5+(Math.random()-.5)*GUST*Math.sqrt(12*dt);
+  const push=(on('c')?PUSH:0)-(on('w')?PUSH:0);
+  vel+=((.6+.13*n)*lean+gust+push-DAMP*vel)*dt;
+  lean+=vel*dt;
+}
+function draw(){
+  const g=$('cv').getContext('2d');g.clearRect(0,0,400,600);
+  g.fillStyle='#888';g.beginPath();g.moveTo(200,540);g.lineTo(175,580);g.lineTo(225,580);g.fill();
+  g.save();g.translate(200,540);g.rotate(Math.max(-1,Math.min(1,lean))*.22);
+  g.fillStyle='#ccc';g.fillRect(-110,-10,220,10);
+  const h=Math.min(30,450/n),danger=Math.min(1,Math.abs(lean));
+  for(let i=0;i<n;i++){
+    const up=(i+1)/n,x=lean*90*up*up+fallen*Math.sign(lean)*260*up,y=-10-h*(i+1)+fallen*fallen*300*up;
+    g.fillStyle=`hsl(${120*(1-Math.min(1,danger*(.6+.6*up)))} 75% 50%)`;
+    g.fillRect(x-40,y+1,80,h-2);
+  }
+  g.restore();
+  if(incoming!==null){
+    const p=Math.min(1,(performance.now()-incoming)/DROP);
+    g.fillStyle='#eee';g.fillRect(160+lean*90,-30+p*p*(540-h*(n+1)),80,h-2);
+  }
+  g.font='32px system-ui';g.textAlign='center';
+  for(const [k,x] of [['w',50],['c',350]]){g.fillStyle=on(k)?'#f2d21b':'#888';g.fillText(k.toUpperCase(),x,580)}
+}
+let prev=performance.now();
+function frame(t){
+  const dt=Math.min(.05,Math.max(0,t-prev)/1000);prev=t;
+  if(live)step(dt);
+  draw();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  frames=rec=[];notes=[];t0=performance.now();
+  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  n=START;lean=vel=gust=fallen=0;incoming=null;$('head').textContent='Settle';await sleep(10000);
+  const start=performance.now();let next=start+EVERY;
+  live=true;note(now(),now(),`balance start, ${n} bricks`);
+  while(Math.abs(lean)<1){
+    const t=performance.now();
+    if(incoming===null&&t>=next-DROP){incoming=t;note(now(),now(),`brick ${n+1} falling`)}
+    if(t>=next){
+      n++;incoming=null;next+=EVERY;
+      vel+=(Math.random()<.5?-1:1)*(.3+Math.random()*.25);
+      note(now(),now(),`brick ${n} landed`);
+    }
+    $('head').textContent=`${n} bricks · ${Math.floor((t-start)/1000)} s`;
+    await sleep(20);
+  }
+  live=false;incoming=null;
+  const secs=Math.floor((performance.now()-start)/1000);
+  note(now(),now(),`collapse ${lean<0?'left':'right'}, ${n} bricks, ${secs} s`);
+  $('head').textContent='Collapsed';
+  for(const s=performance.now();performance.now()-s<900;await sleep(20))fallen=(performance.now()-s)/900;
+  await sleep(8000);
+  rec=null;busy=false;
+  $('head').textContent=`${n} bricks, ${secs} s. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  $('save').hidden=!metered;
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  if(!busy)return void game();
+  held[k]=true;until[k]=performance.now()+180;
+  if(rec)note(now(),now(),`${k} pressed`);
+});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(held[k]){held[k]=false;if(rec)note(now(),now(),`${k} released`)}});
+addEventListener('blur',()=>{held.w=held.c=false});
+const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
+$('save').onclick=()=>{
+  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
+  a.download=`balance_${stamp}.srt`;a.click();$('save').blur();
+};
+</script></body></html>
