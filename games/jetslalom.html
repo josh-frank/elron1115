@@ -1,0 +1,143 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jet slalom</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#181818;color:#eee;font:1.1rem system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:1.5rem}p{margin:0}canvas{width:min(96vw,112vh);aspect-ratio:8/5;image-rendering:pixelated}button{font:inherit;padding:.4rem 1rem}[hidden]{display:none}
+</style></head><body>
+<h1 id="head">Press either pedal to start</h1>
+<canvas id="cv" width="320" height="200"></canvas>
+<p id="status">W steers left, C steers right.</p>
+<button id="save" hidden>Save SRT</button>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let rec=null,t0=0,lastAt=-1e9,busy=false,frames=[],notes=[],stamp='';
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;
+  lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+
+// ---- game logic and drawing, ported from the original ----
+const TICK=55,OBST=[[192,192,192],[96,160,240],[200,128,0],[240,210,100]];
+const ROUNDS=[ // next stage score, sky, ground, spacing (0 = road), broken road
+  [8000,[0,160,255],[0,200,64],4],[12000,[240,160,160],[64,180,64],3],[25000,[0,0,0],[0,128,64],2],
+  [40000,[0,180,240],[0,200,64],0,false],[100000,[192,192,192],[64,180,64],0,true],[1000000,[0,0,0],[0,128,64],1]];
+const FIRST=Math.min(6,Math.max(1,parseInt(new URLSearchParams(location.search).get('stage'),10)||1))-1;
+const keys={w:false,c:false};
+let playing=false,obs=[],round=0,age=0,count=0,road,vx=0,sin=0,cos=1,score=0,hi=0,damaged=0,ship=0,over=null;
+const rand=()=>Math.random()*65536|0;
+const enter=n=>{round=n;age=count=0;road={a:-17,b:17,v:0,n:0,dir:1}};
+function reset(){obs=[];vx=0;score=FIRST?ROUNDS[FIRST-1][0]:0;damaged=0;ship=0;enter(FIRST)}
+const bright=c=>c.map(v=>Math.min(255,(v>0&&v<3?3:v)/.7|0));
+function add(x,w){
+  const p=[[x-w,2,25.5],[x,-1.4,25],[x+w,2,25.5],[x,2,24.5]],color=OBST[rand()%4];
+  const faces=[[[p[3],p[0],p[1]],bright(color)],[[p[3],p[2],p[1]],color]].map(([q,c])=>{
+    const u=q[1].map((v,i)=>v-q[0][i]),s=q[2].map((v,i)=>v-q[0][i]);
+    const f=Math.abs(u[0]*s[1]-u[1]*s[0])/Math.hypot(u[1]*s[2]-u[2]*s[1],u[0]*s[2]-u[2]*s[0],u[0]*s[1]-u[1]*s[0]);
+    return {q,fill:`rgb(${c.map(v=>v*f|0)})`};
+  });
+  obs.push({p,faces});
+}
+function generate(){
+  const [,,,every,broken]=ROUNDS[round];age++;
+  if(every){if(++count>=every){count=0;add(rand()%256/8-16,.6)}return}
+  const r=road;r.n--;let x,w=1.1;
+  if(broken&&r.n%13<7){
+    w=.7;x=rand()%256/8-16;
+    if(x<r.b&&x>r.a){w=1.2;x=rand()%256>128?r.a:r.b}
+  }else x=r.n%2===0?r.a:r.b;
+  if(r.b-r.a>9){r.a+=.6;r.b-=.6;if(r.b-r.a>10)w=2}
+  else if(r.a>18){r.a-=.6;r.b-=.6}
+  else if(r.b<-18){r.a+=.6;r.b+=.6}
+  else{
+    if(r.n<0){r.dir=-r.dir;r.n+=2*(rand()%8+4)}
+    r.v=Math.max(-.7,Math.min(.7,r.v+(r.dir>0?.125:-.125)));r.a+=r.v;r.b+=r.v;
+  }
+  add(x,w);
+}
+function step(){
+  if(playing&&score>=ROUNDS[round][0]){enter(round+1);note(now(),now(),`stage ${round+1} start`)}
+  const right=playing&&keys.c,left=playing&&keys.w;
+  if(playing&&!damaged){if(right)vx-=.1;if(left)vx+=.1;vx=Math.max(-.6,Math.min(.6,vx))}
+  if(!left&&!right)vx=Math.sign(vx)*Math.max(0,Math.abs(vx)-.025);
+  const a=Math.PI*Math.floor(Math.abs(vx)*100)/450;
+  sin=vx>0?-Math.sin(a):Math.sin(a);cos=Math.cos(a);
+  obs=obs.filter(o=>{
+    for(const p of o.p){p[0]+=vx;p[2]-=1}
+    if(o.p[0][2]>1.1)return true;
+    if(playing&&-.7*cos<o.p[2][0]&&o.p[0][0]<.7*cos){
+      if(!damaged)note(now(),now(),`CRASH stage ${round+1}, score ${score}`);
+      damaged++;
+    }
+    return false;
+  });
+  if(!ROUNDS[round][3]){road.a+=vx;road.b+=vx}
+  generate();ship++;
+  if(playing)score+=20;
+}
+const g=$('cv').getContext('2d');
+function poly(points,fill){
+  g.fillStyle=fill;g.beginPath();
+  for(const [x,y,z] of points){
+    const k=120/(1+.6*z);
+    g.lineTo(Math.trunc((cos*x+sin*(y-2))*k)+160,Math.trunc((-sin*x+cos*(y-2)+2)*k)+100);
+  }
+  g.fill();
+}
+const imgs=['data:image/gif;base64,R0lGODlhaAAQALMAAAAAAAAAYwD//4SEhMbGxv8AAP8A//+EAP//AP///////////////////////////yH5BAEAAAYALAAAAABoABAAQAT+0MhJq704y8C712Aobl7pPU+hFo/pAcMAzERtz3gd6/Bu17gYwNVJrVBE02iJSXIGAgFUGh06mdiJDMftegGXrhBBLpPFOdvWbJ5tceGvvJutV0pTad7asfspJRgogy1OHW9fTnMxhkWED00fGzEDho9IST0zbAheO1wyY2xBfC6XhUmUAX8gPYielG6UsXNgrLe4gIezqn25v8AGLnl6UVUuwUu+rI3NzbjLuo0oKpiZQlw/QLyx2gRiMpZG1oYkzYPVqC6atZ5urq9B4UnULOSGtM4Bcx2aZgdlxGx7J6MMwIAw+PBzhg0MnF+uAHACJ2fNqHfAHiab0K6jx40DEyIAADs=','data:image/gif;base64,R0lGODlhaAAQALMAAAAAAAAAYwD//zExMYSEhJycAMbGxv8AAP8A//+EAP//AP///////////////////yH5BAEAAAgALAAAAABoABAAQAT+EMlJq704y8C712Aobl7pPc+hHo/pDQQxDIBh3zM92DEPxITbDTCLDVyd1AqFNI2emCaHIBBQrdWjFMqdyHLgsHhwAf8IirQikVADiMWckPBer9t2GHxWHvvDXYEVJVdWhVodgooUJRgojy1SHV8zb5YAUpdvOTGSSZAPUR8bQJKgTE0wMgVqbpVFQTk/ZwCtaQUFMIgup5FNpYsgrG3DCrh7QHRnyXS4xnYJuMHT1IOTzJ2J1dvcCC6FhlVZLt1P2sGe6enU54zpKCqoqUY0b0I2y8w195awu7xK5Eki8Q4eC18uVNXTZAbMFzrJNG0yIsXgI3UBgMzA+KeDKlY6adi4ghPEgJ5ZdNSIvFVAhkc/GOmRycHtR0hbbZBRCpPSlhpWALjRLDfB2DBWuCpJXHrJGUiQRCVEAAA7'].map(src=>Object.assign(new Image(),{src}));
+function draw(){
+  let sky=ROUNDS[round][1];
+  if(round&&age<=32)sky=sky.map((v,i)=>(ROUNDS[round-1][1][i]*(32-age)+v*age)/32|0);
+  g.fillStyle=`rgb(${sky})`;g.fillRect(0,0,320,200);
+  poly([[-100,2,28],[-100,2,.1],[100,2,.1],[100,2,28]],`rgb(${ROUNDS[round][2]})`);
+  for(let i=obs.length-1;i>=0;i--)for(const f of obs[i].faces)poly(f.q,f.fill);
+  g.textAlign='center';
+  if(!playing){g.fillStyle='#fff';g.font='bold 36px serif';g.fillText('Jet slalom',160,80);return}
+  let n=ship%12>6?22:24;if(ship<10)n=12+ship;
+  g.imageSmoothingEnabled=false;g.drawImage(imgs[ship%4>1?1:0],108,200-n,104,16);
+  if(damaged){
+    g.fillStyle=`rgb(255,${Math.max(0,255-damaged*12)},${Math.max(0,240-damaged*12)})`;
+    g.beginPath();g.ellipse(160,186,damaged*8,damaged*4,0,0,7);g.fill();
+    if(++damaged>21){playing=false;over()}
+  }
+}
+let prev=performance.now(),lag=0;
+function loop(t){
+  lag=Math.min(250,lag+t-prev);prev=t;
+  while(lag>=TICK){lag-=TICK;step();draw();if(playing)$('head').textContent=`Stage ${round+1} · score ${score}`}
+  requestAnimationFrame(loop);
+}
+reset();requestAnimationFrame(loop);
+
+// ---- session, recording and pedals ----
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  frames=rec=[];notes=[];t0=performance.now();
+  stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  $('head').textContent='Settle';await sleep(10000);
+  reset();note(now(),now(),`slalom start, stage ${round+1}`);
+  await new Promise(done=>{over=done;playing=true});
+  hi=Math.max(hi,score);$('head').textContent=`Crashed at ${score}`;await sleep(8000);
+  rec=null;busy=false;
+  $('head').textContent=`Score ${score}, best ${hi}. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  $('save').hidden=!metered;
+  obs=[];damaged=0;vx=0;enter(0);
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  keys[k]=true;
+  if(!busy)return void game();
+  if(playing)note(now(),now(),`${k} pressed`);
+});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(keys[k]){keys[k]=false;if(playing)note(now(),now(),`${k} released`)}});
+addEventListener('blur',()=>{keys.w=keys.c=false});
+const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
+$('save').onclick=()=>{
+  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
+  a.download=`slalom_${stamp}.srt`;a.click();$('save').blur();
+};
+</script></body></html>
