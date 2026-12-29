@@ -590,7 +590,9 @@
         </label>
 
         <div id="actions">
-          <button id="rec" class="btn">● rec</button>
+          <button id="rec" class="btn">● record tone</button>
+          <button id="rec-audio" class="btn">● record audio</button>
+          <a id="audio-dl" hidden></a>
           <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
           <button id="center" class="btn" data-i18n="button.center">center</button>
           <button id="wipe" class="btn" data-i18n="button.wipe" data-i18n-title="title.wipe" title="clear the polygram and start it over">wipe</button>
@@ -665,6 +667,7 @@
 
   <div id="toasts" role="status"></div>
 
+  <script src="audio.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const needle = $("needle");
@@ -1631,9 +1634,9 @@
     const showNote = (text, cls) => popToast("note", NOTE_MS, "note " + (cls || ""), text);
 
     function recLabel() {
-      if (!recOn) { $("rec").textContent = "● " + t("button.rec", "rec"); return; }
+      if (!recOn) { $("rec").textContent = "● " + t("button.rec", "record tone"); return; }
       const s = Math.max(0, Math.floor(streamT - (recSince || 0)));
-      $("rec").textContent = `● ${t("button.rec", "rec")} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      $("rec").textContent = `● ${t("button.rec", "record tone")} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     }
 
     function applyRec(s) {
@@ -1659,6 +1662,33 @@
       }
     }
     $("rec").onclick = toggleRec;
+
+    // ── audio: recorded here in the browser; markers need the tone to be recording ──
+    let audioRec = null, audioBusy = false;
+    async function toggleAudio() {
+      if (audioBusy) return;
+      audioBusy = true;
+      try {
+        if (!audioRec) {
+          if (!recOn) throw new Error("start recording the tone first");
+          audioRec = await ElronAudio.record();
+        } else {
+          const { blob, ext } = await audioRec.stop();
+          audioRec = null;
+          const a = $("audio-dl");
+          a.href = URL.createObjectURL(blob);
+          a.download = `elron1115_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`;
+          a.click();
+        }
+      } catch (e) {
+        showNote("audio: " + e.message, "bad");
+      }
+      audioBusy = false;
+      $("rec-audio").classList.toggle("rec-on", !!audioRec);
+      $("rec-audio").textContent = audioRec ? "■ stop audio" : "● record audio";
+    }
+    $("rec-audio").onclick = toggleAudio;
+    window.addEventListener("beforeunload", e => { if (audioRec) { e.preventDefault(); e.returnValue = ""; } });
 
     // ── profile: one option per profiles/*.elron1115.toml on the Pi. Picking one restarts the
     // server with it (any recording is saved first); the stream drops and onopen reloads this.
@@ -1888,13 +1918,16 @@
         }
         render();
         if (recOn) recLabel();
+        if (audioRec && live && recOn) audioRec.mark((d.t - recSince) * 1000, d.g);
       };
 
       // the server sends "rec" right after the backlog, so the first one means we're live
       es.addEventListener("rec", e => {
         live = true;
         if (ref === null && lastG != null && !cansOff) setRef(lastG);
-        applyRec(JSON.parse(e.data));
+        const s = JSON.parse(e.data);
+        if (audioRec && recOn && !s.on) showNote("tone stopped: audio is still recording, without markers", "bad");
+        applyRec(s);
       });
       es.addEventListener("ev", e => onEvent(JSON.parse(e.data)));
 

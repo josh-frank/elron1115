@@ -520,6 +520,15 @@ class Handler(BaseHTTPRequestHandler):
             self.stream()
         elif path in ("/", "/index.html"):
             self.gui(GUI_PATH)
+        elif path == "/audio.js":
+            with open(os.path.join(os.path.dirname(GUI_PATH), "audio.js"), "rb") as fh:
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
         elif path == "/editor":
             self.gui(EDITOR_PATH)
         elif path == "/tuner":
