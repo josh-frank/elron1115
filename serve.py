@@ -72,6 +72,7 @@ import mimetypes
 import os
 import queue
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -120,6 +121,7 @@ read.resolve_rates(args, params)                     # flags beat the profile
 PROFILE = profile_label(args.profile)
 ACTIVE_PROFILE = profile_name(args.profile)            # short name if it lives in profiles/, else None
 
+CERT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs")
 GUI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 EDITOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "editor.html")
 TUNER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tuner.html")
@@ -520,6 +522,15 @@ class Handler(BaseHTTPRequestHandler):
             self.stream()
         elif path in ("/", "/index.html"):
             self.gui(GUI_PATH)
+        elif path == "/rootCA.crt" and os.path.isfile(os.path.join(CERT_DIR, "rootCA.pem")):
+            with open(os.path.join(CERT_DIR, "rootCA.pem"), "rb") as fh:   # public half only
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-x509-ca-cert")
+            self.send_header("Content-Disposition", 'attachment; filename="elron1115-rootCA.crt"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif path == "/audio.js":
             with open(os.path.join(os.path.dirname(GUI_PATH), "audio.js"), "rb") as fh:
                 data = fh.read()
@@ -841,11 +852,19 @@ if not args.no_record:
     print("recording started automatically (--no-record to disable)")
 srv = ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
-print(f"serving on http://{args.host}:{args.port}  (/stream for SSE)")
-print(f"gui        -> http://{args.host}:{args.port}/")
-print(f"editor     -> http://{args.host}:{args.port}/editor")
-print(f"tuner      -> http://{args.host}:{args.port}/tuner")
-print(f"vintage    -> http://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
+scheme = "http"
+cert, key = os.path.join(CERT_DIR, "cert.pem"), os.path.join(CERT_DIR, "key.pem")
+if os.path.isfile(cert) and os.path.isfile(key):       # see make-cert.sh
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    # handshake happens in the client's own thread, so a slow one can't stall the others
+    srv.socket = tls.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+    scheme = "https"
+print(f"serving on {scheme}://{args.host}:{args.port}  (/stream for SSE)")
+print(f"gui        -> {scheme}://{args.host}:{args.port}/")
+print(f"editor     -> {scheme}://{args.host}:{args.port}/editor")
+print(f"tuner      -> {scheme}://{args.host}:{args.port}/tuner")
+print(f"vintage    -> {scheme}://{args.host}:{args.port}/vintage/  (serving {VINTAGE_DIR})")
 print(f"rates: ADC {args.sps} SPS, {args.hz:g} frames/s")
 print(f"recordings -> {os.path.abspath(args.outdir)}")
 print(f"params: {PROFILE}" + (f" + {len(args.sets)} override(s)" if args.sets else ""))
