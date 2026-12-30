@@ -62,6 +62,7 @@ cut should lose only the last moments. Any leftover .raw.csv is converted to .sr
 the next time this starts. A disk error ends the recording, not the live stream.
 """
 import argparse
+import stream_audio
 import gzip
 import html
 import io
@@ -71,6 +72,7 @@ import lzma
 import mimetypes
 import os
 import queue
+import shutil
 import re
 import ssl
 import subprocess
@@ -518,6 +520,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?", 1)[0])
+        if path.startswith("/audio/"):
+            self.audio_get(path[len("/audio/"):])
+            return
         if path == "/stream":
             self.stream()
         elif path in ("/", "/index.html"):
@@ -769,7 +774,43 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def audio_post(self):
+        """POST /audio?name=N&offset=B: one chunk of browser audio. Same-origin only."""
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+        full = stream_audio.path(args.outdir, q.get("name", ""))
+        try:
+            offset, n = int(q["offset"]), int(self.headers["Content-Length"])
+        except (KeyError, TypeError, ValueError):
+            offset, n = -1, 0
+        if not self.same_origin() or not full or offset < 0 or not 0 < n <= stream_audio.MAX_CHUNK:
+            self.reply_json(403, {"error": "audio upload refused"})
+            return
+        data = self.rfile.read(n)
+        if len(data) != n:                             # cut off: the browser sends it again
+            return
+        try:
+            ok = stream_audio.save_chunk(full, offset, data)
+        except OSError as e:
+            self.reply_json(500, {"error": str(e)})
+            return
+        self.reply_json(200 if ok else 409, {"ok": ok})
+
+    def audio_get(self, name):
+        full = stream_audio.path(args.outdir, name)
+        if not self.host_ok() or not full or not os.path.isfile(full):
+            self.send_error(404)
+            return
+        with open(full, "rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile)
+
     def do_POST(self):
+        if self.path.startswith("/audio?"):
+            self.audio_post()
+            return
         if self.path == "/profile":
             self.profile_post()
             return

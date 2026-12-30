@@ -1682,13 +1682,14 @@
       try {
         if (!audioRec) {
           if (!recOn) throw new Error("start recording the tone first");
-          audioRec = await ElronAudio.record();
+          audioRec = await ElronAudio.record(base, m => showNote("audio: " + m, "bad"));
         } else {
-          const { blob, ext } = await audioRec.stop();
+          const { name, error } = await audioRec.stop();
           audioRec = null;
+          if (error) throw error;
           const a = $("audio-dl");
-          a.href = URL.createObjectURL(blob);
-          a.download = `elron1115_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`;
+          a.href = `${base}/audio/${name}`;
+          a.download = name;
           a.click();
         }
       } catch (e) {

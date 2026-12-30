@@ -146,7 +146,8 @@ const ElronAudio = (() => {
     return { markers: await find(x, progress), peaks, max: peaks.reduce((a, v) => Math.max(a, v), 1e-6) };
   }
 
-  async function record() {
+  // chunks are uploaded to the Pi as they arrive; only unsent ones stay in memory
+  async function record(base, warn) {
     if (!navigator.mediaDevices) throw new Error('the mic needs https or localhost (use the SSH tunnel)');
     const mic = await navigator.mediaDevices.getUserMedia({ audio:
       { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
@@ -154,8 +155,35 @@ const ElronAudio = (() => {
     await ctx.resume();
     const out = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 });
     ctx.createMediaStreamSource(mic).connect(out);
-    const rec = new MediaRecorder(out.stream, { audioBitsPerSecond: 128000 }), chunks = [];
-    rec.ondataavailable = e => chunks.push(e.data);
+    const rec = new MediaRecorder(out.stream, { audioBitsPerSecond: 128000 }), queue = [];
+    const id = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-') +
+      '-' + Math.random().toString(36).slice(2, 6);
+    let name, offset = 0, sending = null, fatal = null;
+
+    async function pump() {
+      while (queue.length && !fatal) {
+        try {
+          const r = await fetch(`${base}/audio?name=${name}&offset=${offset}`,
+            { method: 'POST', body: queue[0], signal: AbortSignal.timeout(15000) });
+          if (r.status >= 400 && r.status < 500) fatal = new Error('the Pi refused the upload (' + r.status + ')');
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          offset += queue.shift().size;
+        } catch (e) {
+          warn(fatal ? fatal.message : 'upload stalled, retrying: keep this tab open');
+          if (!fatal) await new Promise(ok => setTimeout(ok, 2000));
+        }
+      }
+      sending = null;
+    }
+    rec.ondataavailable = e => {
+      if (!e.data.size || fatal) return;
+      if (!name) {
+        const type = e.data.type || rec.mimeType;
+        name = `elron1115_${id}.${/mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm'}`;
+      }
+      queue.push(e.data);
+      if (!sending) sending = pump();
+    };
     rec.start(1000);
     let next = 0;
     return {
@@ -169,10 +197,10 @@ const ElronAudio = (() => {
         src.buffer = buf; src.connect(out); src.start();
       },
       stop: () => new Promise(done => {
-        rec.onstop = () => {
+        rec.onstop = async () => {
           mic.getTracks().forEach(t => t.stop()); ctx.close();
-          const ext = /mp4/.test(rec.mimeType) ? 'm4a' : /ogg/.test(rec.mimeType) ? 'ogg' : 'webm';
-          done({ blob: new Blob(chunks, { type: rec.mimeType }), ext });
+          await sending;
+          done({ name, error: fatal });
         };
         rec.stop();
       }),
