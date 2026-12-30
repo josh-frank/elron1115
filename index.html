@@ -590,7 +590,10 @@
         </label>
 
         <div id="actions">
-          <button id="rec" class="btn">● rec</button>
+          <button id="rec" class="btn">● record tone</button>
+          <button id="rec-audio" class="btn">● record audio</button>
+          <a id="audio-dl" hidden></a>
+          <button id="setup-btn" class="btn">set up this device</button>
           <button id="squeeze" class="btn" data-i18n="button.squeeze">squeeze</button>
           <button id="center" class="btn" data-i18n="button.center">center</button>
           <button id="wipe" class="btn" data-i18n="button.wipe" data-i18n-title="title.wipe" title="clear the polygram and start it over">wipe</button>
@@ -665,6 +668,17 @@
 
   <div id="toasts" role="status"></div>
 
+  <dialog id="setup" style="max-width:min(34em,92vw);background:#1c1c1c;color:#ddd;border:1px solid #555;border-radius:8px;line-height:1.5">
+    <h3 style="margin-top:0">Set up this device</h3>
+    <p id="setup-state"></p>
+    <p><a href="rootCA.crt" style="color:#e8c872">1. Download the elron1115 root certificate</a></p>
+    <p>2. Trust it (<span id="setup-os"></span>):</p>
+    <ol id="setup-steps"></ol>
+    <p>3. Restart the browser and reload this page.</p>
+    <p style="opacity:.7">Only do this on your own devices. Before trusting, check that the certificate’s SHA-256 fingerprint matches the one make-cert.sh printed.</p>
+    <button class="btn" onclick="this.closest('dialog').close()">close</button>
+  </dialog>
+  <script src="audio.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const needle = $("needle");
@@ -1631,9 +1645,9 @@
     const showNote = (text, cls) => popToast("note", NOTE_MS, "note " + (cls || ""), text);
 
     function recLabel() {
-      if (!recOn) { $("rec").textContent = "● " + t("button.rec", "rec"); return; }
+      if (!recOn) { $("rec").textContent = "● " + t("button.rec", "record tone"); return; }
       const s = Math.max(0, Math.floor(streamT - (recSince || 0)));
-      $("rec").textContent = `● ${t("button.rec", "rec")} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      $("rec").textContent = `● ${t("button.rec", "record tone")} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
     }
 
     function applyRec(s) {
@@ -1659,6 +1673,57 @@
       }
     }
     $("rec").onclick = toggleRec;
+
+    // ── audio: recorded here in the browser; markers need the tone to be recording ──
+    let audioRec = null, audioBusy = false;
+    async function toggleAudio() {
+      if (audioBusy) return;
+      audioBusy = true;
+      try {
+        if (!audioRec) {
+          if (!recOn) throw new Error("start recording the tone first");
+          audioRec = await ElronAudio.record();
+        } else {
+          const { blob, ext } = await audioRec.stop();
+          audioRec = null;
+          const a = $("audio-dl");
+          a.href = URL.createObjectURL(blob);
+          a.download = `elron1115_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`;
+          a.click();
+        }
+      } catch (e) {
+        showNote("audio: " + e.message, "bad");
+        if (!window.isSecureContext) showSetup();
+      }
+      audioBusy = false;
+      $("rec-audio").classList.toggle("rec-on", !!audioRec);
+      $("rec-audio").textContent = audioRec ? "■ stop audio" : "● record audio";
+    }
+    $("rec-audio").onclick = toggleAudio;
+
+    const STEPS = {
+      macOS: ["Open the file to add it to your login keychain.", "In Keychain Access, open the certificate, expand Trust and choose Always Trust."],
+      Windows: ["Open the file and choose Install Certificate, then Current User.", "Place it in Trusted Root Certification Authorities."],
+      Linux: ["Chrome: open chrome://certificate-manager and import it as a trusted certificate.", "Firefox: see the Firefox note below."],
+      iOS: ["Download with Safari, then install the profile in Settings.", "Settings → General → About → Certificate Trust Settings: turn it on."],
+      Android: ["Settings → search for “CA certificate”.", "Install the downloaded file."],
+    };
+    function showSetup() {
+      const ua = navigator.userAgent;
+      const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS"
+        : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "macOS" : "Linux";
+      const steps = [...STEPS[os]];
+      if (/Firefox/.test(ua)) steps.push("Firefox may keep its own list: Settings → Certificates → View Certificates → Authorities → Import.");
+      $("setup-os").textContent = os;
+      $("setup-steps").replaceChildren(...steps.map(s => Object.assign(document.createElement("li"), { textContent: s })));
+      $("setup-state").textContent = location.protocol === "https:"
+        ? "This page is on HTTPS. If the browser still warns about it, follow these steps."
+        : "This page is on plain HTTP, so the mic is blocked. Run make-cert.sh once, then open the https:// address.";
+      $("setup").showModal();
+    }
+    $("setup-btn").onclick = showSetup;
+    $("setup-btn").hidden = location.protocol === "file:";
+    window.addEventListener("beforeunload", e => { if (audioRec) { e.preventDefault(); e.returnValue = ""; } });
 
     // ── profile: one option per profiles/*.elron1115.toml on the Pi. Picking one restarts the
     // server with it (any recording is saved first); the stream drops and onopen reloads this.
@@ -1860,7 +1925,7 @@
       let a = $("pi").value.trim();
       if (!a) return;
       save("pi", a);
-      if (!/^https?:\/\//.test(a)) a = "http://" + a;
+      if (!/^https?:\/\//.test(a)) a = (location.protocol === "https:" ? "https://" : "http://") + a;
       base = a.replace(/\/+$/, "");
       if (es) es.close();
       resetState();
@@ -1888,13 +1953,16 @@
         }
         render();
         if (recOn) recLabel();
+        if (audioRec && live && recOn) audioRec.mark((d.t - recSince) * 1000, d.g);
       };
 
       // the server sends "rec" right after the backlog, so the first one means we're live
       es.addEventListener("rec", e => {
         live = true;
         if (ref === null && lastG != null && !cansOff) setRef(lastG);
-        applyRec(JSON.parse(e.data));
+        const s = JSON.parse(e.data);
+        if (audioRec && recOn && !s.on) showNote("tone stopped: audio is still recording, without markers", "bad");
+        applyRec(s);
       });
       es.addEventListener("ev", e => onEvent(JSON.parse(e.data)));
 
@@ -1905,7 +1973,7 @@
     let saved = "";
     try { saved = localStorage.pi || ""; } catch (e) { }
     // served by the Pi itself over plain http: the stream is on this same host
-    const here = location.protocol === "http:" ? location.host : "";
+    const here = location.protocol === "file:" ? "" : location.host;
     $("pi").value = new URLSearchParams(location.search).get("pi") || saved || here || "raspberrypi.local:8008";
     $("go").onclick = connect;
     $("pi").onkeydown = e => { if (e.key === "Enter") connect(); };

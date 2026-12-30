@@ -453,6 +453,10 @@
       <input type="file" id="file-input" accept=".srt,.gz,.xz" style="display:none">
       open srt / srt.gz
     </label>
+    <label class="btn">
+      <input type="file" id="audio-input" accept="audio/*,.webm,.m4a,.ogg,.wav" style="display:none">
+      load audio
+    </label>
     <button id="mode-btn" title="Switch mode (N). P drops a point note at the cursor">mode: edit</button>
     <button id="save-btn" disabled title="Download to this computer">save srt</button>
     <button id="cut-btn" disabled title="Delete the selection and close the gap (Delete)">cut</button>
@@ -482,6 +486,7 @@
       <div id="empty">open an srt or srt.gz file to begin</div>
     </div>
     <div id="anno-lane"></div>
+    <div id="audio-lane" hidden style="flex:0 0 32px;position:relative;overflow:hidden"><canvas id="audio-canvas"></canvas></div>
     <div id="time-lane"><canvas id="time-canvas"></canvas></div>
     <div id="sel-tint"></div>
     <div id="playhead"></div>
@@ -509,6 +514,7 @@
 
   <div id="tip"></div>
 
+  <script src="audio.js"></script>
   <script>
     // --- state ---
     let frames = [];        // [{t_ms, end_ms, us}]  us is null for OPEN (no contact) cues
@@ -631,6 +637,7 @@
       catch (err) { alert(`Could not open ${name}: ${err.message}`); return false; }
       const p = parseSRT(r.text);
       if (!p.frames.some(f => f.us !== null)) return false;
+      audio = null; $('audio-lane').hidden = true;
       frames = p.frames; notes = p.notes; header = p.header; decimals = p.maxDec;
       sessionName = name.replace(/\.(srt\.gz|srt\.xz|srt|gz|xz)$/i, '');
       gzCheck.checked = r.gz;                       // save in the same form it was opened in
@@ -790,6 +797,44 @@
       c.textBaseline = 'bottom'; c.fillText(hi.toFixed(decimals) + ' µS', 4, H - 3);
     }
 
+    // --- audio lane ---
+    let audio = null;
+    function renderAudio() {
+      if (!audio) return;
+      const [c, W, H] = fitCanvas($('audio-canvas'), $('audio-lane'));
+      c.fillStyle = '#888'; c.font = '10px monospace';
+      if (audio.frames !== frames) { c.fillText('tone was edited: load the audio again', 4, H / 2); return; }
+      const span = viewEnd - viewStart;
+      for (let x = 0; x < W; x++) {
+        const a = Math.floor((viewStart + x / W * span - audio.startMs) / 10);      // peaks are 10 ms each
+        const b = Math.max(a + 1, Math.floor((viewStart + (x + 1) / W * span - audio.startMs) / 10));
+        if (b <= 0 || a >= audio.peaks.length) continue;
+        let m = 0;
+        for (let i = Math.max(0, a); i < Math.min(b, audio.peaks.length); i++) m = Math.max(m, audio.peaks[i]);
+        const h = Math.max(1, m / audio.max * (H - 2));
+        c.fillRect(x, (H - h) / 2, 1, h);
+      }
+    }
+    $('audio-input').onchange = async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!frames.length) return alert('Open the .srt for this audio first.');
+      const forFrames = frames;
+      try {
+        const a = await ElronAudio.load(file, f => { selInfo.textContent = `reading audio ${Math.round(f * 100)}%`; });
+        if (frames !== forFrames) return;
+        const fit = ElronAudio.align(a.markers, frames);
+        audio = { ...a, ...fit, frames };
+        $('audio-lane').hidden = false;
+        render();
+        flash(`audio aligned using ${fit.used} of ${fit.found} markers`);
+      } catch (err) {
+        updateButtons();
+        alert(`Could not load ${file.name}: ${err.message}`);
+      }
+    };
+
     // --- timeline lane ---
     const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 
@@ -941,6 +986,7 @@
     function render() {
       renderWaveform();
       renderNotes();
+      renderAudio();
       renderTimeline();
       renderSelection();
       updatePlayhead();
