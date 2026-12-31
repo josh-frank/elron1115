@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up this device · elron1115</title>
+<style>
+  body { max-width: 34em; margin: 2em auto; padding: 0 1em; background: #1c1c1c; color: #ddd; font: 1em/1.5 system-ui, sans-serif }
+  a { color: #e8c872 }
+</style>
+<h1 id="title"></h1>
+<p id="state"></p>
+<ol>
+  <li><a href="rootCA.crt" id="download"></a></li>
+  <li><span id="trust"></span><ul id="steps"></ul></li>
+  <li id="restart"></li>
+</ol>
+<p id="caution"></p>
+<p><a href="./" id="back"></a></p>
+<script>
+  const EN = {
+  "cert.title": "Set up this device",
+  "cert.https": "This page is on HTTPS. If the browser still warns about it, follow these steps.",
+  "cert.http": "This page is on plain HTTP, so the mic is blocked. Run make-cert.sh once, then open the https:// address.",
+  "cert.download": "Download the elron1115 root certificate",
+  "cert.trust": "Trust it ({os}):",
+  "cert.restart": "Restart the browser and reload this page.",
+  "cert.caution": "Only do this on your own devices. Before trusting, check that the certificate’s SHA-256 fingerprint matches the one make-cert.sh printed.",
+  "cert.back": "back to the meter",
+  "cert.mac1": "Open the file to add it to your login keychain.",
+  "cert.mac2": "In Keychain Access, open the certificate, expand Trust and choose Always Trust.",
+  "cert.win1": "Open the file and choose Install Certificate, then Current User.",
+  "cert.win2": "Place it in Trusted Root Certification Authorities.",
+  "cert.linux1": "Chrome: open chrome://certificate-manager and import it as a trusted certificate.",
+  "cert.linux2": "Firefox: see the Firefox note below.",
+  "cert.ios1": "Download with Safari, then install the profile in Settings.",
+  "cert.ios2": "Settings → General → About → Certificate Trust Settings: turn it on.",
+  "cert.android1": "Settings → search for “CA certificate”.",
+  "cert.android2": "Install the downloaded file.",
+  "cert.firefox": "Firefox and LibreWolf may keep their own list: Settings → Certificates → View Certificates → Authorities → Import."
+};
+  const ua = navigator.userAgent;
+  const [os, id] = /Android/.test(ua) ? ["Android", "android"]
+    : /iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? ["iOS", "ios"]
+    : /Windows/.test(ua) ? ["Windows", "win"] : /Mac/.test(ua) ? ["macOS", "mac"] : ["Linux", "linux"];
+
+  function show(strings) {
+    const t = key => (strings[key] ?? EN[key]).replace("{os}", os);
+    const set = (el, key) => document.getElementById(el).textContent = t(key);
+    for (const k of ["title", "download", "trust", "restart", "caution", "back"]) set(k, "cert." + k);
+    set("state", location.protocol === "https:" ? "cert.https" : "cert.http");
+    const keys = [`cert.${id}1`, `cert.${id}2`];
+    if (/Firefox/.test(ua)) keys.push("cert.firefox");
+    document.getElementById("steps").replaceChildren(...keys.map(k => Object.assign(document.createElement("li"), { textContent: t(k) })));
+    document.title = t("cert.title") + " · elron1115";
+  }
+
+  // same language choice as the meter
+  let saved;
+  try { saved = localStorage.lang; } catch (e) { }
+  const code = (new URLSearchParams(location.search).get("lang") || saved || navigator.language || "en").slice(0, 2);
+  show({});
+  if (["de", "ru", "hu"].includes(code))
+    fetch(`lang/${code}.json`).then(r => r.json()).then(s => { document.documentElement.lang = code; show(s); }).catch(() => { });
+</script>

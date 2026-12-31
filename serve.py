@@ -545,6 +545,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(data)
+        elif path == "/cert_instructions.html":
+            self.gui(os.path.join(os.path.dirname(GUI_PATH), "cert_instructions.html"))
         elif path == "/editor":
             self.gui(EDITOR_PATH)
         elif path == "/tuner":

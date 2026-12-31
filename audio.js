@@ -169,7 +169,7 @@ const ElronAudio = (() => {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           offset += queue.shift().size;
         } catch (e) {
-          warn(fatal ? fatal.message : 'upload stalled, retrying: keep this tab open');
+          warn(!!fatal);
           if (!fatal) await new Promise(ok => setTimeout(ok, 2000));
         }
       }

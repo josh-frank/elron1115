@@ -52,10 +52,13 @@ Check the wiring before anything else: `i2cdetect -y 1` should show `48`.
 
 - Set up your Raspberry Pi for gadget mode and run `bash ./install.sh`
   - This installs a `.service` file like the `.example` provided, which begins streaming from a `tmux` window on startup
-- Once installed, just connect/boot over USB in gadget mode and open a web browser!
+- Then, to set up HTTPS for audio recording, run `./make-cert.sh elron@elron1115.local` - **on your computer, not the Pi.**
+  - Needs [mkcert](https://github.com/FiloSottile/mkcert)
+  - Use bash on Windows
+  - Some browsers may need to import `rootCA.pem` by hand
+- Then once installed, just connect/boot over USB in gadget mode and open a web browser!
   - `https://elron1115.local:8008/` on Windows
   - `https://10.*.*.1:8008/` on Mac/Linux
-- For HTTPS (needed for audio recording), run `./make-cert.sh elron@elron1115.local` on **your computer**, not the Pi (needs [mkcert](https://github.com/FiloSottile/mkcert); Git Bash on Windows; LibreWolf users may need to import `rootCA.pem` by hand), then browse to `https://elron1115.local:8008/` or `https://10.*.*.1:8008/`
 
 `install.sh` installs `tmux`, `i2c-tools` and `python3-venv`, enables I2C, adds you to the `i2c` group, creates `.venv` with `smbus2` (Python 3.11+ is required for `tomllib`), writes the systemd unit, and adds a sudoers rule so the GUI's "shut down pi" button can power off. Reboot afterwards.
 
