@@ -572,6 +572,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+        elif path == "/rootCA.crt":                    # no certificate yet: explain how to make one
+            self.send_response(302)
+            self.send_header("Location", "/cert_instructions.html")
+            self.end_headers()
         elif path == "/audio.js":
             with open(os.path.join(os.path.dirname(GUI_PATH), "audio.js"), "rb") as fh:
                 data = fh.read()

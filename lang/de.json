@@ -71,6 +71,7 @@
   "note.saved_before_shutdown": "{name} gespeichert",
   "note.shutdown_failed": "Herunterfahren fehlgeschlagen: {error}",
   "button.root_cert": "Stammzertifikat herunterladen",
+  "link.instructions": "Anleitung",
   "button.rec_audio": "● Audio aufnehmen",
   "button.stop_audio": "■ Audio stoppen",
   "note.tone_first": "zuerst die Tonaufnahme starten",

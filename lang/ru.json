@@ -71,6 +71,7 @@
   "note.saved_before_shutdown": "сохранено: {name}",
   "note.shutdown_failed": "не удалось выключить: {error}",
   "button.root_cert": "скачать корневой сертификат",
+  "link.instructions": "инструкция",
   "button.rec_audio": "● записать звук",
   "button.stop_audio": "■ остановить звук",
   "note.tone_first": "сначала начните запись тона",

@@ -71,6 +71,7 @@
   "note.saved_before_shutdown": "{name} mentve",
   "note.shutdown_failed": "a leállítás sikertelen: {error}",
   "button.root_cert": "gyökértanúsítvány letöltése",
+  "link.instructions": "útmutató",
   "button.rec_audio": "● hangfelvétel",
   "button.stop_audio": "■ hang leállítása",
   "note.tone_first": "előbb indítsa el a hangszint felvételét",

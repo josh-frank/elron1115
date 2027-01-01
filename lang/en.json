@@ -71,6 +71,7 @@
   "note.saved_before_shutdown": "saved {name}",
   "note.shutdown_failed": "shutdown failed: {error}",
   "button.root_cert": "download root certificate",
+  "link.instructions": "instructions",
   "button.rec_audio": "● record audio",
   "button.stop_audio": "■ stop audio",
   "note.tone_first": "start recording the tone first",
