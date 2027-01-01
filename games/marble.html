@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E-meter marble</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#181818;color:#eee;font:1.1rem system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:1.5rem}p{margin:0}
+canvas{height:72vh;max-width:100%;object-fit:contain;background:#000;border:10px solid #1597b5;border-radius:14px}
+button{font:inherit;padding:.4rem 1rem}[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1 id="head">Press either pedal to start</h1>
+<canvas id="cv" width="400" height="600"></canvas>
+<p id="status">Hold W to tilt left, C to tilt right. Keep the marble on the screen.</p>
+<button id="save" hidden>Save SRT</button>
+<script src="/games/pi.js"></script>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const W=400,H=600,R=12,GAP=58,SPACE=120,L=30,RT=370,TILT=.22,G=1400;
+// Scroll speed in px/s: starting value, gain per second, ceiling
+const V0=35,ACCEL=1.2,VMAX=200;
+
+let t0=0,lastAt=-1e9,busy=false,playing=false,notes=[];
+let floors=[],m,angle=0,elapsed=0,cleared=0,level=1,dangerAt=null,last=0,finish;
+const held={w:null,c:null};
+
+new EventSource('/stream').onmessage=e=>{
+  const d=JSON.parse(e.data);if(!('g' in d))return;piClock(d.t);
+  lastAt=performance.now();
+};
+const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
+
+function addFloor(y){
+  const prev=floors.length?floors[floors.length-1].gap:200;
+  let gap;
+  do gap=L+GAP/2+8+Math.random()*(RT-L-GAP-16); while(Math.abs(gap-prev)<90);
+  floors.push({y,gap,passed:false});
+}
+function reset(){
+  floors=[];for(let y=360;y<H+SPACE*2;y+=SPACE)addFloor(y);
+  m={x:200,y:360-R,vx:0,vy:0};
+  angle=elapsed=cleared=0;level=1;dangerAt=null;
+}
+// Where a board point appears on the tilted screen
+const screenY=(x,y)=>H/2+(x-W/2)*Math.sin(angle)+(y-H/2)*Math.cos(angle);
+
+function step(dt){
+  elapsed+=dt;
+  const speed=Math.min(VMAX,V0+ACCEL*elapsed);
+  const target=((held.c!==null)-(held.w!==null))*TILT;
+  angle+=(target-angle)*Math.min(1,dt*12);
+
+  m.vx+=(G*Math.sin(angle)-1.4*m.vx)*dt;
+  m.vy=Math.min(m.vy+G*dt,600);
+  const oldBottom=m.y+R;
+  m.x+=m.vx*dt;m.y+=m.vy*dt;
+  if(m.x<L+R){m.x=L+R;m.vx=Math.abs(m.vx)*.3}
+  if(m.x>RT-R){m.x=RT-R;m.vx=-Math.abs(m.vx)*.3}
+
+  for(const f of floors){
+    const oldY=f.y;f.y-=speed*dt;
+    const inGap=Math.abs(m.x-f.gap)<GAP/2-4;
+    if(!inGap&&oldBottom<=oldY+.5&&m.y+R>=f.y){m.y=f.y-R;m.vy=-speed}
+    else if(m.y+R>f.y&&m.y-R<f.y+8){ // inside a gap: stay between its edges
+      const half=GAP/2-4;
+      if(Math.abs(m.x-f.gap)<GAP/2){m.x=Math.max(f.gap-half,Math.min(f.gap+half,m.x))}
+    }
+    if(!f.passed&&m.y-R>f.y+8){f.passed=true;cleared++;note(now(),now(),`floor ${cleared} cleared`)}
+  }
+  if(floors[0].y<-60)floors.shift();
+  while(floors[floors.length-1].y<H+SPACE)addFloor(floors[floors.length-1].y+SPACE);
+
+  const lv=1+Math.floor(elapsed/15);
+  if(lv>level){level=lv;note(now(),now(),`level ${level}, speed ${Math.round(speed)}`)}
+
+  const sy=screenY(m.x,m.y);
+  if(sy<120&&dangerAt===null)dangerAt=now();
+  if(sy>170&&dangerAt!==null){note(dangerAt,now(),'near top, recovered');dangerAt=null}
+  if(sy<-R||sy>H+R){
+    playing=false;
+    if(dangerAt!==null)note(dangerAt,now(),'near top, lost');
+    finish();
+  }
+}
+
+function draw(){
+  const g=$('cv').getContext('2d');g.clearRect(0,0,W,H);
+  g.save();g.translate(W/2,H/2);g.rotate(angle);g.translate(-W/2,-H/2);
+  g.strokeStyle='#ddd';g.lineWidth=8;g.beginPath();
+  for(const x of [L-4,RT+4]){g.moveTo(x,-100);g.lineTo(x,H+100)}
+  for(const f of floors){
+    g.moveTo(L,f.y+4);g.lineTo(f.gap-GAP/2,f.y+4);
+    g.moveTo(f.gap+GAP/2,f.y+4);g.lineTo(RT,f.y+4);
+  }
+  g.stroke();
+  if(m){
+    g.fillStyle='#e5262f';g.beginPath();g.arc(m.x,m.y,R,0,7);g.fill();
+    g.fillStyle='#fff9';g.beginPath();g.arc(m.x-4,m.y-4,3,0,7);g.fill();
+  }
+  g.restore();
+}
+function frame(t){
+  let dt=Math.min(.05,(t-last)/1000||0);last=t;
+  while(playing&&dt>0){step(Math.min(dt,1/240));dt-=1/240}
+  draw();requestAnimationFrame(frame);
+}
+
+async function game(){
+  busy=true;$('save').hidden=true;
+  const metered=performance.now()-lastAt<2000;
+  notes=[];t0=performance.now();reset();
+  $('status').textContent=metered?'Recording. Keep your hands still.':'No meter readings, so this is practice only.';
+  $('head').textContent='Settle';await sleep(10000);
+  for(const n of [3,2,1]){$('head').textContent=n;await sleep(1000)}
+  note(now(),now(),`mode endless, start speed ${V0}, gain ${ACCEL} per second`);
+  $('head').textContent='Go';
+  await new Promise(done=>{finish=done;playing=true});
+  const secs=Math.round(elapsed);
+  note(now(),now(),`game over: ${cleared} floors, ${secs} seconds`);
+  for(const k in held)release(k);
+  $('head').textContent=`${cleared} floors in ${secs} seconds`;
+  const a=now();await sleep(8000);note(a,now(),'aftermath');
+  notes.sort((x,y)=>x[0]-y[0]);
+  $('head').textContent=`${cleared} floors in ${secs} seconds. Press a pedal to play again`;
+  $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
+  busy=false;
+  piSave('marble',t0,notes,$('status'),$('save'));
+}
+
+function release(k){
+  if(held[k]===null)return;
+  note(held[k],now(),`${k} held`);held[k]=null;
+}
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
+  if(!busy)game();else if(playing&&held[k]===null)held[k]=now();
+});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k==='w'||k==='c')release(k)});
+addEventListener('blur',()=>{release('w');release('c')});
+$('save').onclick=()=>piSave('marble',t0,notes,$('status'),$('save'));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
