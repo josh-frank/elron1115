@@ -7,11 +7,12 @@ h1{margin:0;font-size:1.5rem}p{margin:0}canvas{width:min(96vw,112vh);aspect-rati
 <canvas id="cv" width="320" height="200"></canvas>
 <p id="status">W steers left, C steers right.</p>
 <button id="save" hidden>Save SRT</button>
+<script src="/games/pi.js"></script>
 <script>
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let rec=null,t0=0,lastAt=-1e9,busy=false,frames=[],notes=[],stamp='';
 new EventSource('/stream').onmessage=e=>{
-  const d=JSON.parse(e.data);if(!('g' in d))return;
+  const d=JSON.parse(e.data);if(!('g' in d))return;piClock(d.t);
   lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
 };
 const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
@@ -122,7 +123,7 @@ async function game(){
   rec=null;busy=false;
   $('head').textContent=`Score ${score}, best ${hi}. Press a pedal to play again`;
   $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
-  $('save').hidden=!metered;
+  piSave('slalom',t0,notes,$('status'),$('save'));
   obs=[];damaged=0;vx=0;enter(0);
 }
 addEventListener('keydown',e=>{
@@ -134,10 +135,5 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(keys[k]){keys[k]=false;if(playing)note(now(),now(),`${k} released`)}});
 addEventListener('blur',()=>{keys.w=keys.c=false});
 const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
-$('save').onclick=()=>{
-  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
-  a.download=`slalom_${stamp}.srt`;a.click();$('save').blur();
-};
+$('save').onclick=()=>piSave('slalom',t0,notes,$('status'),$('save'));
 </script></body></html>

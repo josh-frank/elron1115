@@ -13,6 +13,7 @@ GET  /vintage/      index of the vintage GUIs: every .html in the vintage/ direc
 GET  /vintage/X     any file inside vintage/ (pages, fonts, images), read on every request
 GET  /mkv           shortcut for /vintage/mkv.html; likewise /mkvii, /hm4, and any other
                     vintage/NAME.html as /NAME
+POST /games/save    write one game's .srt to <outdir> from the last hour of readings
 GET  /editor        the session editor (editor.html next to this script)
 GET  /tuner         the profile tuner (tuner.html next to this script)
 GET  /sessions      JSON list of the saved sessions in <outdir> (finished .srt / .srt.gz / .srt.xz)
@@ -339,6 +340,7 @@ events = deque(maxlen=50)                              # (t_end, encoded "ev" ms
 HISTORY_S = 60
 history = deque(maxlen=int(args.hz * HISTORY_S) + 1)   # encoded SSE frames
 clients = set()                                        # one small queue per connection
+samples = deque(maxlen=int(args.hz * 3600) + 1)        # (t, g), last hour: what games save from
 lock = threading.Lock()
 
 
@@ -382,6 +384,7 @@ def publish(frame):
     msg = f"data: {json.dumps(frame, separators=(',', ':'))}\n\n".encode()
     with lock:
         history.append(msg)
+        samples.append((frame["t"], frame["g"]))
         send_all(msg)
         if det.state != cur["state"]:                  # a transition: tell everyone, once
             cur["state"], cur["t"] = det.state, frame["t"]
@@ -395,6 +398,39 @@ def publish(frame):
 def announce(state):
     with lock:                                         # state events are not replayed
         send_all(rec_msg(state))
+
+
+# ---- game sessions: readings from `samples`, events from the page -------------
+def save_game(game, start, end, notes):
+    """Write one game's .srt to <outdir>. -> (file name, sample count, open count)."""
+    with lock:
+        rows = list(samples)
+    rows = [(t, g) for t, g in rows if start <= t <= end]
+    if not rows:
+        raise ValueError("no readings for that time range")
+    cues = []
+    for i, (t, g) in enumerate(rows):
+        ms = round((t - start) * 1000)
+        nxt = round((rows[i + 1][0] - start) * 1000) if i + 1 < len(rows) else ms + round(1000 / args.hz)
+        cues.append((ms, max(nxt, ms + 1), OPEN if g is None else f"{g:.4f}"))
+    cues += [(max(a, 0), max(b, 0), text) for a, b, text in notes]
+    # named after the game's start, so a retried request overwrites rather than duplicates
+    stamp = datetime.fromtimestamp(time.time() - (now() - start)).strftime("%Y%m%d_%H%M%S")
+    os.makedirs(args.outdir, exist_ok=True)
+    path = os.path.join(args.outdir, f"{game}_{stamp}{SRT_SUFFIXES[args.compress]}")
+    with open(path + ".tmp", "wb") as f:
+        out = text_writer(f)
+        out.write(srt_header(params, label=PROFILE))
+        for i, (a, b, text) in enumerate(cues):
+            out.write(f"{i + 1}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n")
+        out.flush()
+        if args.compress != "none":
+            out.close()
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
+    sync_dir(args.outdir)
+    return os.path.basename(path), len(rows), sum(g is None for _, g in rows)
 
 
 # ---- saved sessions: list and read them (the editor's sidebar). -------------
@@ -776,6 +812,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def game_post(self):
+        """POST /games/save {"game", "start", "end", "notes"}: times in stream seconds,
+        notes as [start ms, end ms, text] from the game's start. Same-origin only."""
+        if not self.same_origin():
+            self.reply_json(403, {"error": "refused: not same-origin"})
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 1_000_000:
+                raise ValueError("bad request size")
+            d = json.loads(self.rfile.read(n))
+            game, start, end = d["game"], float(d["start"]), float(d["end"])
+            if not re.fullmatch(r"[a-z][a-z_]{0,40}", game):
+                raise ValueError("bad game name")
+            notes = [(round(a), round(b), " ".join(str(text).split())) for a, b, text in d["notes"]]
+            name, count, opened = save_game(game, start, end, notes)
+        except (ValueError, KeyError, TypeError, OverflowError) as e:
+            self.reply_json(400, {"error": str(e)})
+            return
+        except OSError as e:
+            self.reply_json(500, {"error": str(e)})
+            return
+        print(f"saved {name} ({count} samples)")
+        self.reply_json(200, {"saved": name, "samples": count, "open": opened})
+
     def audio_post(self):
         """POST /audio?name=N&offset=B: one chunk of browser audio. Same-origin only."""
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
@@ -812,6 +873,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/audio?"):
             self.audio_post()
+            return
+        if self.path == "/games/save":
+            self.game_post()
             return
         if self.path == "/profile":
             self.profile_post()

@@ -7,6 +7,7 @@ h1{margin:0;font-size:1.5rem}p{margin:0}canvas{height:70vh;max-width:100%;object
 <canvas id="cv" width="400" height="600"></canvas>
 <p id="status">Keep the stack upright: W pushes it left, C pushes it right. A new brick every 10 seconds.</p>
 <button id="save" hidden>Save SRT</button>
+<script src="/games/pi.js"></script>
 <script>
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // lean runs from -1 to 1; the stack collapses at either end
@@ -14,7 +15,7 @@ const EVERY=10000,DROP=2500,PUSH=2.2,DAMP=.1,GUST=.5,START=5;
 const held={w:false,c:false},until={w:0,c:0};
 let rec=null,t0=0,lastAt=-1e9,busy=false,live=false,n=START,lean=0,vel=0,gust=0,incoming=null,fallen=0,frames=[],notes=[],stamp='';
 new EventSource('/stream').onmessage=e=>{
-  const d=JSON.parse(e.data);if(!('g' in d))return;
+  const d=JSON.parse(e.data);if(!('g' in d))return;piClock(d.t);
   lastAt=performance.now();if(rec)rec.push([lastAt-t0,d.g]);
 };
 const now=()=>performance.now()-t0, note=(a,b,text)=>notes.push([a,b,`[${text}]`]);
@@ -80,7 +81,7 @@ async function game(){
   rec=null;busy=false;
   $('head').textContent=`${n} bricks, ${secs} s. Press a pedal to play again`;
   $('status').textContent=metered?'Save the recording before playing again.':'Practice run, nothing to save.';
-  $('save').hidden=!metered;
+  piSave('balance',t0,notes,$('status'),$('save'));
 }
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();if(e.repeat||(k!=='w'&&k!=='c')||e.ctrlKey||e.metaKey)return;
@@ -91,10 +92,5 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(held[k]){held[k]=false;if(rec)note(now(),now(),`${k} released`)}});
 addEventListener('blur',()=>{held.w=held.c=false});
 const tc=ms=>{ms=Math.round(ms);const p=(n,w=2)=>String(n).padStart(w,'0');return `${p(ms/3600000|0)}:${p((ms/60000|0)%60)}:${p((ms/1000|0)%60)},${p(ms%1000,3)}`};
-$('save').onclick=()=>{
-  const cues=frames.map((f,i)=>[f[0],i+1<frames.length?frames[i+1][0]:f[0]+50,f[1]===null?'OPEN':f[1].toFixed(4)]).concat(notes);
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([cues.map((c,i)=>`${i+1}\n${tc(c[0])} --> ${tc(c[1])}\n${c[2]}\n\n`).join('')],{type:'text/plain'}));
-  a.download=`balance_${stamp}.srt`;a.click();$('save').blur();
-};
+$('save').onclick=()=>piSave('balance',t0,notes,$('status'),$('save'));
 </script></body></html>
