@@ -576,8 +576,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/cert_instructions.html")
             self.end_headers()
-        elif path == "/audio.js":
-            with open(os.path.join(os.path.dirname(GUI_PATH), "audio.js"), "rb") as fh:
+        elif path in ("/audio.js", "/physics.js"):
+            with open(os.path.join(os.path.dirname(GUI_PATH), path[1:]), "rb") as fh:
                 data = fh.read()
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript; charset=utf-8")

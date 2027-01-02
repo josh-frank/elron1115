@@ -672,6 +672,7 @@
 
   <div id="toasts" role="status"></div>
 
+  <script src="physics.js"></script>
   <script src="audio.js"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -900,54 +901,37 @@
       traceHit(deg);
     }
 
-    // ── needle physics, from mk_v.html (needle and drums only) ──
-    // The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
-    // those units at a fixed 60 Hz step, then maps to this dial or to uS on the drums.
-    const SPAN = 270, SPRING = 13 / 400, DAMPING = 37 / 40, BOUNCE = 2 / 3, STEP = 1000 / 60;
+    // ── needle physics (needle and drums only) lives in physics.js ──
+    const { SPAN } = NeedlePhysics, physClock = NeedlePhysics.clock();
     let physOn = load("physics", "off", ["off", "on"]) === "on";
     $("physics").checked = physOn;
-    const arm = { pos: 0, vel: 0, target: 0 };               // needle: 0 .. SPAN
-    const drum = { pos: null, vel: 0, target: null };        // drums: uS, no stops
+    const arm = NeedlePhysics.spring();                      // needle: 0 .. SPAN
+    const drum = NeedlePhysics.spring({ pegs: false });      // drums: uS
+    drum.pos = drum.target = null;                           // nothing to show yet
     const drumUnits = () => sensitivity * SPAN / 2;          // dial units per uS
-    // a new target gives a kick; bigger changes get a bigger one. k: dial units per unit of m
-    function aim(m, next, k) {
-      if (next === m.target) return;
-      m.target = next;
-      const d = next - m.pos;
-      m.vel += d * 0.125 * Math.min(Math.abs(d * k) * 0.0125, 2);
-    }
-    const settle = (m, x) => { m.pos = m.target = x; m.vel = 0; };
     function retarget(final) {                               // final: needle position, -1 .. 1
       const next = (final + 1) / 2 * SPAN;
       // replayed backlog and hidden tabs jump straight there, so kicks can't pile up
       if (!live || document.hidden) {
-        settle(arm, next);
-        settle(drum, smooth);
+        arm.settle(next);
+        drum.settle(smooth);
         showNeedle(final * NEEDLE_HALF_DEG);
         return;
       }
-      aim(arm, next, 1);
-      if (drum.pos === null) settle(drum, smooth);
-      else aim(drum, smooth, drumUnits());
+      arm.aim(next);
+      if (drum.pos === null) drum.settle(smooth);
+      else drum.aim(smooth, drumUnits());
     }
-    function spring(m) {
-      m.vel = (m.vel + (m.target - m.pos) * SPRING) * DAMPING;
-      m.pos += m.vel;
-    }
-    let physThen = performance.now(), owed = 0;
     function runPhysics(now) {
-      owed = Math.min(owed + Math.max(now - physThen, 0), 250);
-      physThen = now;
-      if (!physOn || smooth === null || ref === null) { owed = 0; return; }
-      for (; owed >= STEP; owed -= STEP) {
-        spring(arm);
-        if (arm.pos < 0) { arm.pos = 0; arm.vel = Math.abs(arm.vel) * BOUNCE; }                 // left peg
-        else if (arm.pos > SPAN) { arm.pos = SPAN; arm.vel = -Math.abs(arm.vel) * BOUNCE; }     // right peg
-        if (drum.pos !== null) spring(drum);
+      let n = physClock(now);
+      if (!physOn || smooth === null || ref === null) return;
+      for (; n > 0; n--) {
+        arm.step();
+        if (drum.pos !== null) drum.step();
       }
       showNeedle((arm.pos / SPAN * 2 - 1) * NEEDLE_HALF_DEG);
     }
-    function resetPhysics() { settle(arm, 0); settle(drum, null); }
+    function resetPhysics() { arm.settle(0); drum.settle(null); }
 
     // ── tone arm (manual; the only thing that ever moves `ref`) ──
     // Controls: number field (type a value), -/+ (fine) and --/++ (fast) buttons, hold to
@@ -1483,8 +1467,8 @@
       physOn = e.target.checked;
       save("physics", physOn ? "on" : "off");
       if (physOn && smooth !== null && ref !== null) {        // start from where things are
-        settle(arm, (clamp((smooth - ref) * sensitivity, -1, 1) + 1) / 2 * SPAN);
-        settle(drum, smooth);
+        arm.settle((clamp((smooth - ref) * sensitivity, -1, 1) + 1) / 2 * SPAN);
+        drum.settle(smooth);
       }
       placeNeedle();
     };

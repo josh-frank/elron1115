@@ -514,6 +514,7 @@
 
   <div id="tip"></div>
 
+  <script src="physics.js"></script>
   <script src="audio.js"></script>
   <script>
     // --- state ---
@@ -1026,11 +1027,9 @@
     })();
     let playing = false, playThen = 0;
 
-    // needle physics, ported from the live meter: a damped spring on a 270-degree scale, stepped at a
-    // fixed 60 Hz, with a kick when the target moves and a bounce off each peg
-    const SPAN = 270, SPRING = 13 / 400, DAMPING = 37 / 40, BOUNCE = 2 / 3, STEP = 1000 / 60;
+    // needle physics lives in physics.js
+    const { SPAN } = NeedlePhysics, arm = NeedlePhysics.spring();
     let physOn = stored('editorPhysics', stored('physics', 'off')) === 'on';
-    const arm = { pos: 0, vel: 0, target: 0 };
     let lastMs = null, needleShown = false;     // lastMs: where the meter was last read; null = settle, don't kick
 
     const miniSvg = $('mini-meter'), playBtn = $('play-btn'), autoTa = $('auto-ta');
@@ -1135,23 +1134,16 @@
 
     const showNeedleDeg = deg => miniNeedle.setAttribute('transform', `rotate(${deg} 161 160)`);
 
-    let physRunning = false, physThen = 0, owed = 0;
+    let physRunning = false, physClock;
     function physTick(now) {
       if (!physOn) { physRunning = false; return; }
-      owed = Math.min(owed + Math.max(now - physThen, 0), 250);
-      physThen = now;
-      for (; owed >= STEP; owed -= STEP) {
-        arm.vel = (arm.vel + (arm.target - arm.pos) * SPRING) * DAMPING;
-        arm.pos += arm.vel;
-        if (arm.pos < 0) { arm.pos = 0; arm.vel = Math.abs(arm.vel) * BOUNCE; }                 // left peg
-        else if (arm.pos > SPAN) { arm.pos = SPAN; arm.vel = -Math.abs(arm.vel) * BOUNCE; }     // right peg
-      }
+      for (let n = physClock(now); n > 0; n--) arm.step();
       if (needleShown) showNeedleDeg((arm.pos / SPAN * 2 - 1) * NEEDLE_HALF_DEG);
       requestAnimationFrame(physTick);
     }
     function startPhys() {
       if (!physOn || physRunning) return;
-      physRunning = true; physThen = performance.now(); owed = 0;
+      physRunning = true; physClock = NeedlePhysics.clock();
       requestAnimationFrame(physTick);
     }
     physBox.addEventListener('change', () => {
@@ -1181,13 +1173,9 @@
         else {
           const next = (pos + 1) / 2 * SPAN;
           if (lastMs === null || Math.abs(ms - lastMs) > 1000 || document.hidden) {   // a jump: go straight there
-            arm.pos = arm.target = next; arm.vel = 0;
+            arm.settle(next);
             showNeedleDeg(pos * NEEDLE_HALF_DEG);
-          } else if (next !== arm.target) {                                           // a move: give it a kick
-            arm.target = next;
-            const d = next - arm.pos;
-            arm.vel += d * 0.125 * Math.min(Math.abs(d) * 0.0125, 2);
-          }
+          } else arm.aim(next);                                                       // a move: give it a kick
         }
         lastMs = ms;
       }

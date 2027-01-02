@@ -290,6 +290,7 @@
     </main>
   </div>
 
+  <script src="../physics.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     document.documentElement.classList.toggle("lefty", new URLSearchParams(location.search).get("left") === "true");
@@ -533,15 +534,8 @@
       if (ref === null) showControls(); else setRef(refOf(taAt(si, ang)));     // the pointer stays; the setting under it changes
     });
 
-    // ── needle physics, ported from meter-needle's Meter.jsx ──
-    // The constants were tuned per 60 Hz frame on a 270° dial, so the simulation runs in
-    // those units at a fixed 60 Hz step (same feel on any display), then maps to this dial.
-    const SPAN = 270,
-      SPRING = 13 / 400,
-      DAMPING = 37 / 40,
-      BOUNCE = 2 / 3,
-      STEP = 1000 / 60;
-    let pos = 0, vel = 0, target = 0;                            // 0 .. SPAN
+    // ── needle physics lives in physics.js ──
+    const { SPAN } = NeedlePhysics, arm = NeedlePhysics.spring(), clock = NeedlePhysics.clock();
     // The needle, as the Mark V's bridge does it. The subject sits in a divider with a fixed 21.25 kΩ resistor
     // (the same R/(R+21250) the tone arm law is linear in), the tone arm sets a second divider, and the amplifier
     // magnifies the difference: needle ∝ gain · (V_set − V_subject). So the response is to the CHANGE IN
@@ -553,22 +547,11 @@
     function retarget() {
       const f = smooth === null || ref === null ? 0 : clamp(((bridgeV(ref) - bridgeV(smooth)) * sens * boostMul() / BRIDGE_SLOPE + 1) / 2, 0, 1);
       const next = f * SPAN;
-      if (next === target) return;
-      target = next;
-      const d = target - pos;
-      vel += d * 0.125 * Math.min(Math.abs(d) * 0.0125, 2);     // bigger changes get a bigger kick
+      arm.aim(next);
     }
-    function physics() {
-      vel = (vel + (target - pos) * SPRING) * DAMPING;
-      pos += vel;
-      if (pos < 0) { pos = 0; vel = Math.abs(vel) * BOUNCE; }           // left peg
-      else if (pos > SPAN) { pos = SPAN; vel = -Math.abs(vel) * BOUNCE; } // right peg
-    }
-    let then = performance.now(), owed = 0;
     function frame(now) {
-      owed = Math.min(owed + now - then, 250); then = now;
-      for (; owed >= STEP; owed -= STEP) physics();
-      $("needle").setAttribute("transform", `rotate(${(pos / SPAN * 2 - 1) * HALF} ${PX} ${PY})`);
+      for (let n = clock(now); n > 0; n--) arm.step();
+      $("needle").setAttribute("transform", `rotate(${(arm.pos / SPAN * 2 - 1) * HALF} ${PX} ${PY})`);
       requestAnimationFrame(frame);
     }
 
