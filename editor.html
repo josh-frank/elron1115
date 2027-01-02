@@ -499,13 +499,13 @@
       <svg id="mini-meter" viewBox="30 8 262 160" width="131" height="80"></svg>
       <div class="mk">
         <span>tone arm hub</span>
-        <svg class="knob" id="ta-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="tone arm"></svg>
+        <svg class="knob" id="ta-knob" width="72" height="72" viewBox="-36 -36 72 72" tabindex="0" role="slider" aria-label="tone arm"></svg>
         <input type="text" id="ta-in" spellcheck="false" aria-label="tone arm in hub">
         <label title="Tone arm follows the average of the last 10 seconds of reading"><input type="checkbox" id="auto-ta"> auto TA</label>
       </div>
       <div class="mk">
         <span>sensitivity</span>
-        <svg class="knob" id="sens-knob" width="34" height="34" viewBox="-17 -17 34 34" tabindex="0" role="slider" aria-label="sensitivity"></svg>
+        <svg class="knob" id="sens-knob" width="72" height="72" viewBox="-36 -36 72 72" tabindex="0" role="slider" aria-label="sensitivity"></svg>
         <input type="text" id="sens-in" spellcheck="false" aria-label="sensitivity">
         <label title="Needle physics: the needle has weight, overshoots and bounces off the pegs"><input type="checkbox" id="mini-phys"> physics</label>
       </div>
@@ -1094,16 +1094,39 @@
     // dial position, -1 .. 1: (reading - TA) / (half the dial in uS), half the dial = SENS_FULL/(sens*gain) % of TA
     const miniPos = us => clampN((us - ta) / (ta * SENS_FULL / (sens * gain) / 100), -1, 1);
 
+    // Knobs after the Mark V (vintage/mkv.html): six numbers 60 degrees apart, the bottom slice left empty.
+    // Position n = 1..6 is a hub number, or the octave of sensitivity. Beyond that the pointer goes into the gap.
+    const markDeg = n => clampN(-150 + 60 * (n - 1), -170, 170);
+    const PADDLE = 'M0 -57.5L2.6 -50L13 -14L13 10Q13 26 0 26Q-13 26 -13 10L-13 -14L-2.6 -50Z';
+    const WEDGE = 'M-10 -4Q0 5 10 -4L2.4 -51L0 -57.5L-2.4 -51Z';
+
+    function drawKnob(el, deg) {
+      const tone = el === taKnob;
+      if (!el.firstChild) {             // built once; afterwards only the pointer turns
+        const tick = (d, len) => `<line y1="-22" y2="${-22 - len}" stroke="#999" stroke-width="${len > 3 ? 1.2 : .6}" transform="rotate(${d})"/>`;
+        let s =
+          '<path d="M-11 19.05A22 22 0 1 1 11 19.05" fill="none" stroke="#999" stroke-width=".8"/>';
+        for (let n = 1; n <= 6; n++) {
+          const a = markDeg(n) * Math.PI / 180;
+          s += tick(markDeg(n), 4) + `<text x="${(31 * Math.sin(a)).toFixed(2)}" y="${(-31 * Math.cos(a)).toFixed(2)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#bbb">${tone ? n : 2 ** (n - 1)}</text>`;
+          if (n < 6) for (const m of tone ? [.2, .4, .6, .8] : [1.25, 1.5, 1.75])
+            s += tick(markDeg(n + (tone ? m : Math.log2(m))), 2);
+        }
+        const body = 'fill="#888"';
+        s += tone
+          ? `<g transform="scale(.38)"><circle r="27" ${body}/><g class="ptr"><path d="${PADDLE}" ${body}/></g></g>`
+          : `<g transform="scale(.38)"><circle r="34" ${body}/><circle r="25" ${body}/><g class="ptr"><path d="${WEDGE}" ${body}/></g></g>`;
+        el.innerHTML = s;
+      }
+      el.querySelector('.ptr').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    }
+
     function showKnobs() {
-      const knob = (el, deg) => {
-        el.innerHTML = '<circle r="15" fill="#222" stroke="#555" stroke-width="1.5"/>' +
-          `<line x1="0" y1="-4" x2="0" y2="-13" stroke="#ddd" stroke-width="2.5" stroke-linecap="round" transform="rotate(${deg.toFixed(1)})"/>`;
-      };
       if (ta !== null) {
-        knob(taKnob, -(Math.log(ta) / Math.log(1.0075) * 6) % 360);           // 6 degrees a 0.75% step; clockwise = hub up
+        drawKnob(taKnob, markDeg(hubOf(ta)));                    // hub 1-6; clockwise = hub up
         if (document.activeElement !== taIn) taIn.value = hubOf(ta).toFixed(3);
-      } else { knob(taKnob, 0); taIn.value = ''; }
-      knob(sensKnob, (Math.log2(sens) - Math.log2(SENS_MIN)) / (Math.log2(SENS_MAX) - Math.log2(SENS_MIN)) * 270 - 135);
+      } else { drawKnob(taKnob, 0); taIn.value = ''; }
+      drawKnob(sensKnob, markDeg(Math.log2(sens) + 1));          // 1 2 4 8 16 32
       if (document.activeElement !== sensIn) sensIn.value = +sens.toFixed(2);
       taKnob.classList.toggle('off', autoTa.checked);
       taKnob.setAttribute('aria-disabled', autoTa.checked);
