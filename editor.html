@@ -514,7 +514,7 @@
 
   <div id="tip"></div>
 
-  <script src="physics.js"></script>
+  <script src="needle_physics.js"></script>
   <script src="audio.js"></script>
   <script>
     // --- state ---
@@ -1027,7 +1027,7 @@
     })();
     let playing = false, playThen = 0;
 
-    // needle physics lives in physics.js
+    // needle physics lives in needle_physics.js
     const { SPAN } = NeedlePhysics, arm = NeedlePhysics.spring();
     let physOn = stored('editorPhysics', stored('physics', 'off')) === 'on';
     let lastMs = null, needleShown = false;     // lastMs: where the meter was last read; null = settle, don't kick

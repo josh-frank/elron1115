@@ -294,7 +294,7 @@
     </div>
   </main>
 
-  <script src="../physics.js"></script>
+  <script src="../needle_physics.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     document.documentElement.classList.toggle("left", new URLSearchParams(location.search).get("left") === "true");
@@ -555,7 +555,7 @@
       });
     }
 
-    // ── needle physics lives in physics.js ──
+    // ── needle physics lives in needle_physics.js ──
     const { SPAN } = NeedlePhysics, arm = NeedlePhysics.spring(), clock = NeedlePhysics.clock();
     // The needle, as the Mark V's bridge does it. The subject sits in a divider with a fixed 21.25 kΩ resistor
     // (the same R/(R+21250) the tone arm law is linear in), the tone arm sets a second divider, and the amplifier

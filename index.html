@@ -672,7 +672,7 @@
 
   <div id="toasts" role="status"></div>
 
-  <script src="physics.js"></script>
+  <script src="needle_physics.js"></script>
   <script src="audio.js"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -901,7 +901,7 @@
       traceHit(deg);
     }
 
-    // ── needle physics (needle and drums only) lives in physics.js ──
+    // ── needle physics (needle and drums only) lives in needle_physics.js ──
     const { SPAN } = NeedlePhysics, physClock = NeedlePhysics.clock();
     let physOn = load("physics", "off", ["off", "on"]) === "on";
     $("physics").checked = physOn;

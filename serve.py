@@ -576,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/cert_instructions.html")
             self.end_headers()
-        elif path in ("/audio.js", "/physics.js"):
+        elif path in ("/audio.js", "/needle_physics.js"):
             with open(os.path.join(os.path.dirname(GUI_PATH), path[1:]), "rb") as fh:
                 data = fh.read()
             self.send_response(200)
